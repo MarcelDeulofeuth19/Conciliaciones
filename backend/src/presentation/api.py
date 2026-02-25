@@ -182,10 +182,10 @@ def test_source_connection(req: TestConnectionRequest):
         if "api" in formato:
             url_to_test = req.url
             if "?" not in url_to_test:
-                url_to_test += "?start_date=2024-01-01T00:00:00Z&end_date=2024-01-01T23:59:59Z"
+                url_to_test += "?start_date=2024-01-01&end_date=2024-01-08"
             else:
                 if "start_date" not in url_to_test:
-                    url_to_test += "&start_date=2024-01-01T00:00:00Z&end_date=2024-01-01T23:59:59Z"
+                    url_to_test += "&start_date=2024-01-01&end_date=2024-01-08"
                     
             res = requests.get(url_to_test, timeout=5)
             res.raise_for_status()
