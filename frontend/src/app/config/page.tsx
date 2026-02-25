@@ -10,8 +10,8 @@ export default function ConfigPage() {
         setLoading(true);
         try {
             const [sourcesRes, rulesRes] = await Promise.all([
-                fetch('http://localhost:8005/api/v1/conciliation/sources'),
-                fetch('http://localhost:8005/api/v1/conciliation/rules')
+                fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources`),
+                fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules`)
             ]);
 
             if (sourcesRes.ok) setSources(await sourcesRes.json());
@@ -51,8 +51,8 @@ export default function ConfigPage() {
 
         try {
             const url = editingSource
-                ? `http://localhost:8005/api/v1/conciliation/sources/${editingSource.id}`
-                : 'http://localhost:8005/api/v1/conciliation/sources';
+                ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/${editingSource.id}`
+                : `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources`;
             const method = editingSource ? 'PUT' : 'POST';
 
             const res = await fetch(url, {
@@ -97,8 +97,8 @@ export default function ConfigPage() {
 
         try {
             const url = editingRule
-                ? `http://localhost:8005/api/v1/conciliation/rules/${editingRule.id}`
-                : 'http://localhost:8005/api/v1/conciliation/rules';
+                ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules/${editingRule.id}`
+                : `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules`;
             const method = editingRule ? 'PUT' : 'POST';
 
             const res = await fetch(url, {
@@ -120,7 +120,7 @@ export default function ConfigPage() {
 
     const handleExecuteRule = async (ruleId: number) => {
         try {
-            const res = await fetch(`http://localhost:8005/api/v1/conciliation/execute/${ruleId}`, {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/execute/${ruleId}`, {
                 method: 'POST'
             });
             if (res.ok) {

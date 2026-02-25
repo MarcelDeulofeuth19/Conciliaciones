@@ -12,7 +12,7 @@ export default function DashboardPage() {
 
   const fetchHistory = async () => {
     try {
-      const res = await fetch("http://localhost:8005/api/v1/conciliation/history");
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/history`);
       if (res.ok) {
         const data = await res.json();
         setHistory(data);
@@ -24,7 +24,7 @@ export default function DashboardPage() {
 
   const fetchRules = async () => {
     try {
-      const res = await fetch("http://localhost:8005/api/v1/conciliation/rules");
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules`);
       if (res.ok) setRules(await res.json());
     } catch (err) {
       console.error("Error fetching rules:", err);
@@ -54,7 +54,7 @@ export default function DashboardPage() {
       return;
     }
 
-    let url = `http://localhost:8005/api/v1/conciliation/execute/${ruleId}`;
+    let url = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/execute/${ruleId}`;
 
     // Add query parameters for explicit datetimes
     const params = new URLSearchParams();
@@ -88,7 +88,7 @@ export default function DashboardPage() {
 
   const handleVerDetalle = async (id: number) => {
     try {
-      const res = await fetch(`http://localhost:8005/api/v1/conciliation/history/${id}`);
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/history/${id}`);
       if (res.ok) {
         const data = await res.json();
         setSelectedDetails(data.detalles || []);

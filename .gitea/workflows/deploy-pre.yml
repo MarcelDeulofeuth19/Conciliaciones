@@ -22,6 +22,7 @@ jobs:
           POSTGRES_PASSWORD=${{ secrets.PRE_POSTGRES_PASSWORD }}
           POSTGRES_DB=${{ secrets.PRE_POSTGRES_DB }}
           DATABASE_URL=${{ secrets.PRE_DATABASE_URL }}
+          NEXT_PUBLIC_API_URL=https://api-conciliaciones-pre.alocredit.co
           EOF
           
       - name: Deploy with Docker Compose
