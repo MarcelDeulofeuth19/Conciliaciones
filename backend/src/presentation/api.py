@@ -180,7 +180,14 @@ def test_source_connection(req: TestConnectionRequest):
     try:
         formato = req.formato.lower()
         if "api" in formato:
-            res = requests.get(req.url, timeout=5)
+            url_to_test = req.url
+            if "?" not in url_to_test:
+                url_to_test += "?start_date=2024-01-01T00:00:00Z&end_date=2024-01-01T23:59:59Z"
+            else:
+                if "start_date" not in url_to_test:
+                    url_to_test += "&start_date=2024-01-01T00:00:00Z&end_date=2024-01-01T23:59:59Z"
+                    
+            res = requests.get(url_to_test, timeout=5)
             res.raise_for_status()
             return {"status": "ok", "message": "Conexión HTTP exitosa"}
         elif "base de datos" in formato or "postgre" in formato or "sql" in formato:
