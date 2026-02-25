@@ -72,7 +72,11 @@ export default function DashboardPage() {
 
       if (res.ok) {
         const data = await res.json();
-        alert(`¡Cruce Exitoso!\n${data.message}\nExitosos: ${data.summary?.total_exitosos || 0}\nDiferencias: ${data.summary?.total_diferencias || 0}`);
+        if (data.summary?.total_registros_a === 0 && data.summary?.total_registros_b === 0) {
+          alert(`⚠️ Para el lapso seleccionado no hay registros en las fuentes A o B.\n\nMensaje: ${data.message}`);
+        } else {
+          alert(`¡Cruce Exitoso!\n${data.message}\n\nResumen:\n- Registros totales A: ${data.summary?.total_registros_a || 0}\n- Registros totales B: ${data.summary?.total_registros_b || 0}\n- Exitosos: ${data.summary?.total_exitosos || 0}\n- Diferencias: ${data.summary?.total_diferencias || 0}`);
+        }
         fetchHistory(); // Refresh table
       } else {
         const errorData = await res.json();

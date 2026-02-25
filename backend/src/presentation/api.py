@@ -167,6 +167,32 @@ def update_source(source_id: int, source: DataSourceCreate, db: Session = Depend
     db.refresh(db_source)
     return db_source
 
+class TestConnectionRequest(BaseModel):
+    formato: str
+    url: str
+
+@router.post("/sources/test")
+def test_source_connection(req: TestConnectionRequest):
+    import requests
+    from sqlalchemy import create_engine
+    from fastapi import HTTPException
+    
+    try:
+        formato = req.formato.lower()
+        if "api" in formato:
+            res = requests.get(req.url, timeout=5)
+            res.raise_for_status()
+            return {"status": "ok", "message": "Conexión HTTP exitosa"}
+        elif "base de datos" in formato or "postgre" in formato or "sql" in formato:
+            engine = create_engine(req.url, connect_args={'connect_timeout': 5})
+            with engine.connect():
+                pass
+            return {"status": "ok", "message": "Conexión a BD exitosa"}
+        else:
+             return {"status": "ok", "message": f"Formato '{req.formato}' no requiere validación activa o no está soportado para ping automático."}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Falló la conexión: {str(e)}")
+
 @router.get("/rules", response_model=list[MappingRuleResponse])
 def get_rules(db: Session = Depends(get_db)):
     from src.infrastructure.models import MappingRuleDBModel

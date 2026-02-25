@@ -30,13 +30,44 @@ export default function ConfigPage() {
     // UI state
     const [isSourceModalOpen, setSourceModalOpen] = useState(false);
     const [editingSource, setEditingSource] = useState<any>(null);
+    const [testConnectionStatus, setTestConnectionStatus] = useState<{ loading: boolean, message: string | null, error: boolean }>({ loading: false, message: null, error: false });
 
     const [isRuleModalOpen, setRuleModalOpen] = useState(false);
     const [editingRule, setEditingRule] = useState<any>(null);
 
     const openSourceModal = (source: any = null) => {
         setEditingSource(source);
+        setTestConnectionStatus({ loading: false, message: null, error: false });
         setSourceModalOpen(true);
+    };
+
+    const handleTestConnection = async () => {
+        setTestConnectionStatus({ loading: true, message: null, error: false });
+        try {
+            const form = document.getElementById('sourceForm') as HTMLFormElement;
+            if (!form) return;
+            const formato = (form.elements.namedItem('formato') as HTMLSelectElement)?.value;
+            const url = (form.elements.namedItem('url') as HTMLInputElement)?.value;
+
+            if (!url) {
+                setTestConnectionStatus({ loading: false, message: "URL de conexión requerida", error: true });
+                return;
+            }
+
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/test`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ formato, url })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setTestConnectionStatus({ loading: false, message: data.message || "Conexión exitosa", error: false });
+            } else {
+                setTestConnectionStatus({ loading: false, message: data.detail || "Error de conexión", error: true });
+            }
+        } catch (error) {
+            setTestConnectionStatus({ loading: false, message: "Error al contactar el servidor backend", error: true });
+        }
     };
 
     const handleSaveSource = async (e: React.FormEvent) => {
@@ -125,7 +156,11 @@ export default function ConfigPage() {
             });
             if (res.ok) {
                 const data = await res.json();
-                alert(`Ejecución exitosa: ${data.message}. Diferencias encontradas: ${data.summary?.total_diferencias || 0}`);
+                if (data.summary?.total_registros_a === 0 && data.summary?.total_registros_b === 0) {
+                    alert(`⚠️ Para el lapso seleccionado no hay registros en las fuentes A o B.\n\nEjecución finalizada sin datos que cruzar.`);
+                } else {
+                    alert(`Ejecución exitosa: ${data.message}.\nRegistros A: ${data.summary?.total_registros_a || 0} | Registros B: ${data.summary?.total_registros_b || 0}\nDiferencias: ${data.summary?.total_diferencias || 0}`);
+                }
             } else {
                 const errorData = await res.json();
                 alert(`Error al ejecutar: ${errorData.detail || 'Fallo desconocido'}`);
@@ -263,7 +298,7 @@ export default function ConfigPage() {
                             </button>
                         </div>
                         <div className="p-4 overflow-y-auto">
-                            <form key={editingSource ? editingSource.id : 'new'} onSubmit={handleSaveSource}>
+                            <form id="sourceForm" key={editingSource ? editingSource.id : 'new'} onSubmit={handleSaveSource}>
                                 <div className="space-y-4">
                                     <div>
                                         <label className="block text-sm font-medium mb-2 dark:text-white">Nombre del Sistema</label>
@@ -282,13 +317,33 @@ export default function ConfigPage() {
                                         <input name="url" type="text" className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border" defaultValue={editingSource?.ruta_o_url || ''} required placeholder="https://api.empresa.com/v1/export" />
                                     </div>
                                 </div>
-                                <div className="mt-6 flex justify-end gap-x-2">
-                                    <button type="button" onClick={() => setSourceModalOpen(false)} className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800">
-                                        Cancelar
+                                {testConnectionStatus.message && (
+                                    <div className={`mt-4 p-3 rounded-lg text-sm flex items-center gap-2 ${testConnectionStatus.error ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-500' : 'bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-500'}`}>
+                                        {testConnectionStatus.error ? (
+                                            <svg className="size-4 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                                        ) : (
+                                            <svg className="size-4 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+                                        )}
+                                        {testConnectionStatus.message}
+                                    </div>
+                                )}
+                                <div className="mt-6 flex justify-between gap-x-2">
+                                    <button type="button" onClick={handleTestConnection} disabled={testConnectionStatus.loading} className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-50 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800">
+                                        {testConnectionStatus.loading ? (
+                                            <svg className="animate-spin size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
+                                        ) : (
+                                            <svg className="size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+                                        )}
+                                        {testConnectionStatus.loading ? 'Probando...' : 'Probar Conexión'}
                                     </button>
-                                    <button type="submit" className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none">
-                                        Guardar Origen
-                                    </button>
+                                    <div className="flex gap-x-2">
+                                        <button type="button" onClick={() => setSourceModalOpen(false)} className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-50 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800">
+                                            Cancelar
+                                        </button>
+                                        <button type="submit" className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+                                            Guardar Origen
+                                        </button>
+                                    </div>
                                 </div>
                             </form>
                         </div>
