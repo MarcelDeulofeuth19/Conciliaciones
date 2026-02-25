@@ -1,0 +1,39 @@
+name: Deploy to Pre-Production
+
+on:
+  push:
+    branches:
+      - pre
+
+jobs:
+  deploy:
+    # Este label debe coincidir con el label que le configures a tu runner en el servidor
+    runs-on: pre-server
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        
+      - name: Setup Environment Variables
+        run: |
+          echo "Creando archivo .env localmente en el servidor..."
+          cat <<EOF > .env
+          POSTGRES_USER=${{ secrets.PRE_POSTGRES_USER }}
+          POSTGRES_PASSWORD=${{ secrets.PRE_POSTGRES_PASSWORD }}
+          POSTGRES_DB=${{ secrets.PRE_POSTGRES_DB }}
+          DATABASE_URL=${{ secrets.PRE_DATABASE_URL }}
+          EOF
+          
+      - name: Deploy with Docker Compose
+        run: |
+          echo "Levantando la aplicacion en pre-produccion..."
+          # Baja los contenedores actuales (opcional, ayuda a limpiar)
+          docker compose down
+          
+          # Construye y levanta en background
+          docker compose up --build -d
+          
+      - name: Run Database Migrations
+        run: |
+          echo "Aplicando migraciones de Alembic..."
+          docker compose exec -T backend alembic upgrade head
