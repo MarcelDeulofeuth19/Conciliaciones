@@ -32,7 +32,7 @@ jobs:
 
       - name: Run database migrations
         run: |
-          docker compose exec -T backend alembic upgrade head
+          docker compose exec -T backend sh -lc "alembic -c /app/alembic.ini upgrade head"
 
       - name: Cleanup dangling images
         run: |

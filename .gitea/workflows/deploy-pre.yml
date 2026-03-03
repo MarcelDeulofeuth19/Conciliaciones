@@ -21,9 +21,9 @@ jobs:
       - name: Create pre environment file
         run: |
           cat > .env <<EOF
-          POSTGRES_USER=${{ secrets.PRE_POSTGRES_USER }}
-          POSTGRES_PASSWORD=${{ secrets.PRE_POSTGRES_PASSWORD }}
-          POSTGRES_DB=${{ secrets.PRE_POSTGRES_DB }}
+          POSTGRES_USER=admin
+          POSTGRES_PASSWORD=adminpassword
+          POSTGRES_DB=conciliaciones
           DATABASE_URL=${{ secrets.PRE_DATABASE_URL }}
           NEXT_PUBLIC_API_URL=${{ secrets.PRE_NEXT_PUBLIC_API_URL }}
           EOF
@@ -35,7 +35,7 @@ jobs:
 
       - name: Run database migrations
         run: |
-          docker compose exec -T backend alembic upgrade head
+          docker compose exec -T backend sh -lc "alembic -c /app/alembic.ini upgrade head"
 
       - name: Cleanup dangling images
         run: |
