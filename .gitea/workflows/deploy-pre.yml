@@ -1,40 +1,42 @@
-name: Deploy to Pre-Production
+name: Deploy Pre
 
 on:
   push:
     branches:
       - pre
+  workflow_dispatch:
+
+env:
+  COMPOSE_PROJECT_NAME: ${{ secrets.COMPOSE_PROJECT_NAME }}
 
 jobs:
-  deploy:
-    # Este label debe coincidir con el label que le configures a tu runner en el servidor
-    runs-on: pre-server
-    
+  deploy_pre:
+    runs-on: [ubuntu-latest, pre]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/pre'
+
     steps:
-      - name: Checkout Code
+      - name: Checkout code
         uses: actions/checkout@v4
-        
-      - name: Setup Environment Variables
+
+      - name: Create pre environment file
         run: |
-          echo "Creando archivo .env localmente en el servidor..."
-          cat <<EOF > .env
+          cat > .env <<EOF
           POSTGRES_USER=${{ secrets.PRE_POSTGRES_USER }}
           POSTGRES_PASSWORD=${{ secrets.PRE_POSTGRES_PASSWORD }}
           POSTGRES_DB=${{ secrets.PRE_POSTGRES_DB }}
           DATABASE_URL=${{ secrets.PRE_DATABASE_URL }}
-          NEXT_PUBLIC_API_URL=https://api-conciliaciones-pre.alocredit.co
+          NEXT_PUBLIC_API_URL=${{ secrets.PRE_NEXT_PUBLIC_API_URL }}
           EOF
-          
-      - name: Deploy with Docker Compose
+
+      - name: Build and deploy pre
         run: |
-          echo "Levantando la aplicacion en pre-produccion..."
-          # Baja los contenedores actuales (opcional, ayuda a limpiar)
-          docker compose down
-          
-          # Construye y levanta en background
-          docker compose up --build -d
-          
-      - name: Run Database Migrations
+          docker compose down --remove-orphans
+          docker compose up -d --build --remove-orphans
+
+      - name: Run database migrations
         run: |
-          echo "Aplicando migraciones de Alembic..."
           docker compose exec -T backend alembic upgrade head
+
+      - name: Cleanup dangling images
+        run: |
+          docker image prune -f

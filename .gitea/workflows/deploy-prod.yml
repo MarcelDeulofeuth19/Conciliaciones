@@ -1,0 +1,39 @@
+name: Deploy Prod
+
+on:
+  workflow_dispatch:
+
+env:
+  COMPOSE_PROJECT_NAME: ${{ secrets.COMPOSE_PROJECT_NAME }}
+
+jobs:
+  deploy_prod:
+    runs-on: [ubuntu-latest, prod]
+    if: github.ref == 'refs/heads/master'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create prod environment file
+        run: |
+          cat > .env <<EOF
+          POSTGRES_USER=${{ secrets.PROD_POSTGRES_USER }}
+          POSTGRES_PASSWORD=${{ secrets.PROD_POSTGRES_PASSWORD }}
+          POSTGRES_DB=${{ secrets.PROD_POSTGRES_DB }}
+          DATABASE_URL=${{ secrets.PROD_DATABASE_URL }}
+          NEXT_PUBLIC_API_URL=${{ secrets.PROD_NEXT_PUBLIC_API_URL }}
+          EOF
+
+      - name: Build and deploy production
+        run: |
+          docker compose down --remove-orphans
+          docker compose up -d --build --remove-orphans
+
+      - name: Run database migrations
+        run: |
+          docker compose exec -T backend alembic upgrade head
+
+      - name: Cleanup dangling images
+        run: |
+          docker image prune -f
