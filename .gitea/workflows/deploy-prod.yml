@@ -25,14 +25,40 @@ jobs:
           NEXT_PUBLIC_API_URL=${{ secrets.PROD_NEXT_PUBLIC_API_URL }}
           EOF
 
-      - name: Build and deploy production
+      - name: Build images
         run: |
           docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml down --remove-orphans
-          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d --build --remove-orphans
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml build backend
+
+      - name: Start database
+        run: |
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d db
+
+      - name: Wait for database readiness
+        run: |
+          attempts=0
+          until docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; do
+            attempts=$((attempts + 1))
+            if [ "$attempts" -ge 30 ]; then
+              docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml logs --tail=200 db || true
+              exit 1
+            fi
+            sleep 2
+          done
 
       - name: Run database migrations
         run: |
-          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml exec -T backend sh -lc "alembic -c /app/alembic.ini upgrade head"
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml run --rm backend sh -lc "alembic -c /app/alembic.ini upgrade head"
+
+      - name: Start app services
+        run: |
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d --build backend frontend
+
+      - name: Dump compose logs on failure
+        if: failure()
+        run: |
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml ps
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml logs --tail=200 db backend frontend || true
 
       - name: Cleanup dangling images
         run: |
