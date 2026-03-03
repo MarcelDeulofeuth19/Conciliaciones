@@ -4,18 +4,39 @@ import React, { useState, useEffect } from 'react';
 export default function DashboardPage() {
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [globalStats, setGlobalStats] = useState({ total_ejecuciones: 0, total_exitosos: 0, total_diferencias: 0 });
   const [isDetailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedDetails, setSelectedDetails] = useState<any[]>([]);
   const [selectedDetailSummary, setSelectedDetailSummary] = useState<any>(null);
   const [isManualExecuteModalOpen, setManualExecuteModalOpen] = useState(false);
   const [rules, setRules] = useState<any[]>([]);
 
-  const fetchHistory = async () => {
+  // Filter States
+  const [filterCruce, setFilterCruce] = useState<string>('');
+  const [filterEstado, setFilterEstado] = useState<string>('');
+  const [filterFechaInicio, setFilterFechaInicio] = useState<string>('');
+  const [filterFechaFin, setFilterFechaFin] = useState<string>('');
+
+  const fetchHistory = async (pageToFetch = 1) => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/history`);
+      let url = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/history?page=${pageToFetch}&size=10`;
+
+      if (filterCruce) url += `&cruce=${encodeURIComponent(filterCruce)}`;
+      if (filterEstado && filterEstado !== 'Todos') url += `&estado=${encodeURIComponent(filterEstado)}`;
+      if (filterFechaInicio) url += `&fecha_inicio=${encodeURIComponent(new Date(filterFechaInicio + 'T00:00:00').toISOString())}`;
+      if (filterFechaFin) url += `&fecha_fin=${encodeURIComponent(new Date(filterFechaFin + 'T23:59:59').toISOString())}`;
+
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        setHistory(data);
+        setHistory(data.items || []);
+        setTotalItems(data.total || 0);
+        setPage(data.page || 1);
+        if (data.global_stats) {
+          setGlobalStats(data.global_stats);
+        }
       }
     } catch (err) {
       console.error("Error fetching history:", err);
@@ -32,9 +53,19 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    fetchHistory();
+    fetchHistory(1);
+  }, [filterCruce, filterEstado, filterFechaInicio, filterFechaFin]);
+
+  useEffect(() => {
     fetchRules();
   }, []);
+
+  const clearFilters = () => {
+    setFilterCruce('');
+    setFilterEstado('');
+    setFilterFechaInicio('');
+    setFilterFechaFin('');
+  };
 
   const openManualExecuteModal = () => setManualExecuteModalOpen(true);
 
@@ -77,7 +108,7 @@ export default function DashboardPage() {
         } else {
           alert(`¡Cruce Exitoso!\n${data.message}\n\nResumen:\n- Registros totales A: ${data.summary?.total_registros_a || 0}\n- Registros totales B: ${data.summary?.total_registros_b || 0}\n- Exitosos: ${data.summary?.total_exitosos || 0}\n- Diferencias: ${data.summary?.total_diferencias || 0}`);
         }
-        fetchHistory(); // Refresh table
+        fetchHistory(1); // Refresh table
       } else {
         const errorData = await res.json();
         alert(`Error al ejecutar: ${errorData.detail || 'Fallo desconocido'}`);
@@ -107,9 +138,9 @@ export default function DashboardPage() {
     }
   };
 
-  const totalCruces = history.length;
-  const totalExitosos = history.reduce((acc, curr) => acc + curr.total_exitosos, 0);
-  const totalDiferencias = history.reduce((acc, curr) => acc + curr.total_diferencias, 0);
+  const totalCruces = globalStats.total_ejecuciones;
+  const totalExitosos = globalStats.total_exitosos;
+  const totalDiferencias = globalStats.total_diferencias;
 
   return (
     <div className="max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14 mx-auto font-sans">
@@ -165,6 +196,72 @@ export default function DashboardPage() {
           <div className="flex items-end gap-2">
             <span className="text-3xl font-bold text-red-600 dark:text-red-500">{totalDiferencias.toLocaleString()}</span>
             <span className="text-sm text-gray-500 dark:text-neutral-400 mb-1">pendientes de revisión</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filters Section */}
+      <div className="bg-white border border-gray-200 shadow-sm rounded-xl p-5 mb-6 dark:bg-neutral-800 dark:border-neutral-700">
+        <div className="flex flex-col md:flex-row gap-4 items-end">
+          <div className="w-full md:w-1/4">
+            <label className="block text-sm font-medium mb-2 dark:text-white">Cruce (Regla)</label>
+            <select
+              title="Filtrar por Cruce"
+              value={filterCruce}
+              onChange={(e) => setFilterCruce(e.target.value)}
+              className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border"
+            >
+              <option value="">Todos los cruces</option>
+              {rules.map(r => (
+                <option key={r.id} value={r.nombre}>{r.nombre}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full md:w-1/4">
+            <label className="block text-sm font-medium mb-2 dark:text-white">Estado</label>
+            <select
+              title="Filtrar por Estado"
+              value={filterEstado}
+              onChange={(e) => setFilterEstado(e.target.value)}
+              className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border"
+            >
+              <option value="">Todos</option>
+              <option value="Exitoso">Exitoso</option>
+              <option value="Con Diferencias">Con Diferencias</option>
+            </select>
+          </div>
+
+          <div className="w-full md:w-1/4">
+            <label className="block text-sm font-medium mb-2 dark:text-white">Desde</label>
+            <input
+              type="date"
+              title="Fecha Inicio"
+              value={filterFechaInicio}
+              onChange={(e) => setFilterFechaInicio(e.target.value)}
+              className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border"
+            />
+          </div>
+
+          <div className="w-full md:w-1/4">
+            <label className="block text-sm font-medium mb-2 dark:text-white">Hasta</label>
+            <input
+              type="date"
+              title="Fecha Fin"
+              value={filterFechaFin}
+              onChange={(e) => setFilterFechaFin(e.target.value)}
+              className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border"
+            />
+          </div>
+
+          <div className="pb-1">
+            <button
+              onClick={clearFilters}
+              type="button"
+              className="py-2.5 px-4 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-200 text-gray-800 hover:bg-gray-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+            >
+              Limpiar
+            </button>
           </div>
         </div>
       </div>
@@ -246,14 +343,14 @@ export default function DashboardPage() {
             </tbody>
           </table>
         </div>
-        {history.length > 0 && (
+        {totalItems > 0 && (
           <div className="px-6 py-4 border-t border-gray-200 dark:border-neutral-700 flex items-center justify-between">
             <span className="text-sm text-gray-500 dark:text-neutral-400">
-              Mostrando <span className="font-medium text-gray-900 dark:text-white">1</span> a <span className="font-medium text-gray-900 dark:text-white">{history.length}</span> de <span className="font-medium text-gray-900 dark:text-white">{history.length}</span> resultados
+              Mostrando <span className="font-medium text-gray-900 dark:text-white">{(page - 1) * 10 + 1}</span> a <span className="font-medium text-gray-900 dark:text-white">{Math.min(page * 10, totalItems)}</span> de <span className="font-medium text-gray-900 dark:text-white">{totalItems}</span> resultados
             </span>
             <div className="flex gap-2">
-              <button disabled className="px-3 py-1 text-sm border border-gray-300 dark:border-neutral-600 rounded text-gray-500 dark:text-neutral-400 bg-gray-50 dark:bg-neutral-800 disabled:opacity-50">Anterior</button>
-              <button disabled className="px-3 py-1 text-sm border border-gray-300 dark:border-neutral-600 rounded text-gray-500 dark:text-neutral-400 bg-gray-50 dark:bg-neutral-800 disabled:opacity-50">Siguiente</button>
+              <button disabled={page === 1} onClick={() => fetchHistory(page - 1)} className="px-3 py-1 text-sm border border-gray-300 dark:border-neutral-600 rounded text-gray-500 dark:text-neutral-400 bg-gray-50 dark:bg-neutral-800 disabled:opacity-50 hover:bg-gray-100 dark:hover:bg-neutral-700 transition">Anterior</button>
+              <button disabled={page * 10 >= totalItems} onClick={() => fetchHistory(page + 1)} className="px-3 py-1 text-sm border border-gray-300 dark:border-neutral-600 rounded text-gray-500 dark:text-neutral-400 bg-gray-50 dark:bg-neutral-800 disabled:opacity-50 hover:bg-gray-100 dark:hover:bg-neutral-700 transition">Siguiente</button>
             </div>
           </div>
         )}

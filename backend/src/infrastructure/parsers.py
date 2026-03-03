@@ -105,28 +105,108 @@ class JsonParser(DataReader):
             print(f"Error parsing JSON from {source.ruta_o_url}: {e}")
             return []
 
+import os
+import tempfile
+from urllib.parse import urlparse
+
+def fetch_file_if_needed(ruta_o_url: str) -> str:
+    """
+    Si la ruta es un archivo local, lo retorna.
+    Si es un SFTP (sftp://user:pass@host/path), lo descarga a un temp file y retorna el temp path.
+    Si es HTTP/HTTPS, pandas directamente lo soporta, retornamos la misma URL.
+    """
+    if ruta_o_url.startswith("sftp://"):
+        import paramiko
+        parsed = urlparse(ruta_o_url)
+        
+        host = parsed.hostname
+        port = parsed.port or 22
+        user = parsed.username
+        password = parsed.password
+        # El path de urlparse comienza con '/'
+        remote_path = parsed.path
+        
+        transport = paramiko.Transport((host, port))
+        try:
+            transport.connect(username=user, password=password)
+            sftp = paramiko.SFTPClient.from_transport(transport)
+            
+            # Crear temp file
+            temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=".file")
+            temp_path = temp_file.name
+            temp_file.close()
+            
+            print(f"Descargando {remote_path} desde {host} vía SFTP a {temp_path}...")
+            sftp.get(remote_path, temp_path)
+            
+            return temp_path
+        finally:
+            transport.close()
+    
+    return ruta_o_url
+
+class CsvParser(DataReader):
+    def can_handle(self, format_type: str) -> bool:
+        return format_type.lower() == 'csv'
+
+    def read_data(self, source: DataSource, fecha_inicio: 'datetime' = None, fecha_fin: 'datetime' = None, llaves: List[str] = None) -> List[DataRow]:
+        try:
+            target_path = fetch_file_if_needed(source.ruta_o_url)
+            
+            df = pd.read_csv(target_path)
+            rows = []
+            for _, row in df.iterrows():
+                if llaves:
+                    id_origen = "-".join([normalize_key_part(row.get(k, '')) for k in llaves])
+                else:
+                    id_origen = str(row.get('ID') or row.get('id') or row.get('tx_id') or '')
+                    
+                rows.append(
+                    DataRow(
+                        id_origen=id_origen,
+                        monto=float(row.get('Monto') or row.get('amount') or row.get('valor') or 0.0),
+                        fecha=pd.to_datetime(row.get('Fecha') or row.get('fecha') or row.get('date'), format="ISO8601", errors='coerce') if not pd.isna(row.get('Fecha') or row.get('fecha') or row.get('date')) else datetime.utcnow(),
+                        datos_extra=row.to_dict()
+                    )
+                )
+                
+            # Limpiar archivo temporal si se descargó por SFTP
+            if target_path != source.ruta_o_url and os.path.exists(target_path):
+                os.remove(target_path)
+                
+            return rows
+        except Exception as e:
+            print(f"Error parseando CSV desde {source.ruta_o_url}: {e}")
+            return []
+
 class XlsxParser(DataReader):
     def can_handle(self, format_type: str) -> bool:
         return format_type.lower() == 'xlsx'
 
     def read_data(self, source: DataSource, fecha_inicio: 'datetime' = None, fecha_fin: 'datetime' = None, llaves: List[str] = None) -> List[DataRow]:
         try:
-            df = pd.read_excel(source.ruta_o_url)
+            target_path = fetch_file_if_needed(source.ruta_o_url)
+            
+            df = pd.read_excel(target_path)
             rows = []
             for _, row in df.iterrows():
                 if llaves:
                     id_origen = "-".join([normalize_key_part(row.get(k, '')) for k in llaves])
                 else:
-                    id_origen = str(row.get('ID', ''))
+                    id_origen = str(row.get('ID') or row.get('id') or '')
                     
                 rows.append(
                     DataRow(
                         id_origen=id_origen,
-                        monto=float(row.get('Monto', 0.0)),
-                        fecha=pd.to_datetime(row.get('Fecha', datetime.utcnow())),
+                        monto=float(row.get('Monto') or row.get('amount') or 0.0),
+                        fecha=pd.to_datetime(row.get('Fecha') or row.get('fecha') or row.get('date'), format="ISO8601", errors='coerce') if not pd.isna(row.get('Fecha') or row.get('fecha') or row.get('date')) else datetime.utcnow(),
                         datos_extra=row.to_dict()
                     )
                 )
+                
+            if target_path != source.ruta_o_url and os.path.exists(target_path):
+                os.remove(target_path)
+                
             return rows
         except Exception as e:
             print(f"Error parsing XLSX from {source.ruta_o_url}: {e}")

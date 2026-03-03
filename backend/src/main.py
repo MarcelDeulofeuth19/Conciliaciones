@@ -1,26 +1,22 @@
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from contextlib import asynccontextmanager
-from src.presentation.api import router as conciliation_router, trigger_scheduled_conciliation
-
-scheduler = AsyncIOScheduler()
+from src.presentation.api import router as conciliation_router
+from src.infrastructure.scheduler import scheduler, sync_rules_to_scheduler
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    from src.infrastructure.database import Base, engine
+    from src.infrastructure.database import Base, engine, SessionLocal
     from src.infrastructure.models import ConciliationResultDBModel, RawDataDBModel, DataSourceDBModel, MappingRuleDBModel
     
-    # Ejemplo: Configurar un job para ejecutarse todos los dias a las 23:00
-    scheduler.add_job(
-        trigger_scheduled_conciliation, 
-        'cron', 
-        hour=23, 
-        minute=0, 
-        args=["config_diaria_cbs_ah"],
-        id="cruce_diario_job"
-    )
+    db = SessionLocal()
+    try:
+        sync_rules_to_scheduler(db)
+    finally:
+        db.close()
+        
     scheduler.start()
     yield
     # Shutdown
@@ -43,6 +39,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/health")
+@app.get("/health", status_code=200, response_class=PlainTextResponse)
 async def health_check():
-    return {"status": "ok", "message": "Conciliation API is running"}
+    return "ok"

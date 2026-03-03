@@ -31,6 +31,7 @@ export default function ConfigPage() {
     const [isSourceModalOpen, setSourceModalOpen] = useState(false);
     const [editingSource, setEditingSource] = useState<any>(null);
     const [testConnectionStatus, setTestConnectionStatus] = useState<{ loading: boolean, message: string | null, error: boolean }>({ loading: false, message: null, error: false });
+    const [uploadingFile, setUploadingFile] = useState(false);
 
     const [isRuleModalOpen, setRuleModalOpen] = useState(false);
     const [editingRule, setEditingRule] = useState<any>(null);
@@ -50,7 +51,7 @@ export default function ConfigPage() {
             const url = (form.elements.namedItem('url') as HTMLInputElement)?.value;
 
             if (!url) {
-                setTestConnectionStatus({ loading: false, message: "URL de conexión requerida", error: true });
+                setTestConnectionStatus({ loading: false, message: "URL/Ruta requerida", error: true });
                 return;
             }
 
@@ -67,6 +68,35 @@ export default function ConfigPage() {
             }
         } catch (error) {
             setTestConnectionStatus({ loading: false, message: "Error al contactar el servidor backend", error: true });
+        }
+    };
+
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setUploadingFile(true);
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/upload`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            if (res.ok && data.path) {
+                const urlInput = document.getElementsByName('url')[0] as HTMLInputElement;
+                if (urlInput) urlInput.value = data.path;
+                alert("Archivo subido y ruta lista para guardar.");
+            } else {
+                alert("Error subiendo el archivo: " + data.message);
+            }
+        } catch (err) {
+            console.error("Upload error", err);
+            alert("Error de red intentando subir archivo.");
+        } finally {
+            setUploadingFile(false);
         }
     };
 
@@ -313,8 +343,13 @@ export default function ConfigPage() {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-medium mb-2 dark:text-white">URL / URI de Conexión</label>
-                                        <input name="url" type="text" className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border" defaultValue={editingSource?.ruta_o_url || ''} required placeholder="https://api.empresa.com/v1/export" />
+                                        <label className="block text-sm font-medium mb-2 dark:text-white">URL / URI de Conexión (o Ruta Local)</label>
+                                        <input name="url" type="text" className="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 border" defaultValue={editingSource?.ruta_o_url || ''} required placeholder="https://api.empresa.com/v1/export o sftp://..." />
+                                    </div>
+                                    <div className="pt-2">
+                                        <label className="block text-sm font-medium mb-2 text-gray-500 italic dark:text-gray-400">¿Tienes un archivo estático? Súbelo aquí para obtener la ruta:</label>
+                                        <input type="file" title="Seleccionar archivo transaccional" disabled={uploadingFile} onChange={handleFileUpload} accept=".csv, .xlsx, .xls" className="block w-full border border-gray-200 shadow-sm rounded-lg text-sm focus:z-10 focus:border-blue-500 focus:ring-blue-500 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 file:bg-gray-50 file:border-0 file:me-4 file:py-2.5 file:px-4 dark:file:bg-neutral-700 dark:file:text-neutral-400" />
+                                        {uploadingFile && <p className="text-xs text-blue-500 mt-2">Subiendo archivo al servidor, por favor espera...</p>}
                                     </div>
                                 </div>
                                 {testConnectionStatus.message && (

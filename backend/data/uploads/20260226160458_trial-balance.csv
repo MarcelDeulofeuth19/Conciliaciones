@@ -1,0 +1,10 @@
+account_id,account_code,account_name,account_type,currency,debit_total,credit_total,net_change,balance
+11,11100502,PA Bancolombia 4000005037,ASSET,COP,1110002.0,0.0,1110002.0,1110002.0
+28,13050501,Cuenta Puente Recibo de Caja y Factura,ASSET,COP,1110002.0,1110002.0,0.0,0.0
+30,13050503,Clientes Pagare Twist,ASSET,COP,240000.0,220000.0,20000.0,20000.0
+160,22250502,Cuentas por Pagar Twist,LIABILITY,COP,0.0,240000.0,-240000.0,240000.0
+273,24080501,Iva generado ventas Fianzas Figarantías,LIABILITY,COP,0.0,4199.09,-4199.09,4199.09
+333,28150504,Valores Recibidos para terceros seguros,LIABILITY,COP,0.0,20399.44,-20399.44,20399.44
+337,28150508,Valores Recibidos Terceros Figarantias,LIABILITY,COP,0.0,22100.47,-22100.47,22100.47
+364,41502001,Intereses Corrientes,INCOME,COP,0.0,1117.8,-1117.8,1117.8
+478,9999,Balance positivo,ASSET,COP,0.0,842185.2,-842185.2,-842185.2

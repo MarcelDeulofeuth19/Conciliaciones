@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 from src.infrastructure.database import get_db, SessionLocal
 from src.infrastructure.repository import PostgresResultRepository
-from src.infrastructure.parsers import JsonParser, XlsxParser, ApiParser
+from src.infrastructure.parsers import JsonParser, XlsxParser, ApiParser, CsvParser
 from src.application.use_cases import ExecuteConciliationUseCase
 from src.domain.entities import ConciliationConfig, ConciliationSummary, DataSourceResponse, DataSourceCreate, MappingRuleResponse, MappingRuleCreate
 import datetime
@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api/v1/conciliation", tags=["Conciliation"])
 
 def get_execute_use_case(db: Session = Depends(get_db)):
     repository = PostgresResultRepository(db)
-    readers = [JsonParser(), XlsxParser(), ApiParser()]
+    readers = [JsonParser(), XlsxParser(), ApiParser(), CsvParser()]
     return ExecuteConciliationUseCase(readers=readers, repository=repository)
 
 @router.post("/execute", response_model=ConciliationSummary)
@@ -61,7 +61,7 @@ def execute_rule_by_id(rule_id: int, start_date: str = None, end_date: str = Non
         date_fin = (now - timedelta(days=rule.dias_atras_fin)).replace(hour=h_fin, minute=m_fin, second=59, microsecond=999999)
 
     repository = PostgresResultRepository(db)
-    readers = [JsonParser(), XlsxParser(), ApiParser()]
+    readers = [JsonParser(), XlsxParser(), ApiParser(), CsvParser()]
     use_case = ExecuteConciliationUseCase(readers=readers, repository=repository)
     
     from src.domain.entities import ConciliationConfig, DataSource
@@ -90,11 +90,62 @@ def execute_rule_by_id(rule_id: int, start_date: str = None, end_date: str = Non
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/history", response_model=list[dict])
-def get_conciliation_history(db: Session = Depends(get_db)):
-    """Obtiene el historial de las últimas ejecuciones."""
+from fastapi import Query
+from typing import Optional
+
+@router.get("/history")
+def get_conciliation_history(
+    page: int = Query(1, ge=1),
+    size: int = Query(10, ge=1, le=100),
+    cruce: Optional[str] = None,
+    estado: Optional[str] = None,
+    fecha_inicio: Optional[datetime.datetime] = None,
+    fecha_fin: Optional[datetime.datetime] = None,
+    db: Session = Depends(get_db)
+):
+    """Obtiene el historial de las últimas ejecuciones con paginación y filtros opcionales."""
     from src.infrastructure.models import ConciliationResultDBModel
-    results = db.query(ConciliationResultDBModel).order_by(ConciliationResultDBModel.fecha_ejecucion.desc()).limit(10).all()
+    from sqlalchemy import func
+    
+    # Construir filtros dinámicos
+    filtros = []
+    if cruce:
+        from sqlalchemy import or_
+        cruces_list = [c.strip() for c in cruce.split(",")]
+        cruce_filters = [ConciliationResultDBModel.nombre_cruce.like(f"%{c}%") for c in cruces_list]
+        filtros.append(or_(*cruce_filters))
+    if fecha_inicio:
+        filtros.append(ConciliationResultDBModel.fecha_ejecucion >= fecha_inicio)
+    if fecha_fin:
+        filtros.append(ConciliationResultDBModel.fecha_ejecucion <= fecha_fin)
+    if estado == "Exitoso":
+        filtros.append(ConciliationResultDBModel.total_diferencias == 0)
+    elif estado == "Con Diferencias":
+        filtros.append(ConciliationResultDBModel.total_diferencias > 0)
+    
+    base_query = db.query(ConciliationResultDBModel)
+    stats_query = db.query(
+        func.count(ConciliationResultDBModel.id).label("total_ejecuciones"),
+        func.sum(ConciliationResultDBModel.total_exitosos).label("total_exitosos"),
+        func.sum(ConciliationResultDBModel.total_diferencias).label("total_diferencias")
+    )
+
+    if filtros:
+        from sqlalchemy import and_
+        base_query = base_query.filter(and_(*filtros))
+        stats_query = stats_query.filter(and_(*filtros))
+    
+    # Global Stats
+    global_stats = stats_query.first()
+
+    total_items = base_query.count()
+    
+    results = base_query\
+                .order_by(ConciliationResultDBModel.fecha_ejecucion.desc())\
+                .offset((page - 1) * size)\
+                .limit(size)\
+                .all()
+                
     history = []
     for r in results:
         history.append({
@@ -108,7 +159,18 @@ def get_conciliation_history(db: Session = Depends(get_db)):
             "total_faltantes_a": r.total_faltantes_a,
             "total_faltantes_b": r.total_faltantes_b
         })
-    return history
+        
+    return {
+        "items": history,
+        "total": total_items,
+        "page": page,
+        "size": size,
+        "global_stats": {
+            "total_ejecuciones": global_stats.total_ejecuciones or 0,
+            "total_exitosos": global_stats.total_exitosos or 0,
+            "total_diferencias": global_stats.total_diferencias or 0
+        }
+    }
 
 @router.get("/history/{execution_id}")
 def get_conciliation_history_detail(execution_id: int, db: Session = Depends(get_db)):
@@ -144,6 +206,24 @@ def get_conciliation_history_detail(execution_id: int, db: Session = Depends(get
 def get_sources(db: Session = Depends(get_db)):
     from src.infrastructure.models import DataSourceDBModel
     return db.query(DataSourceDBModel).all()
+
+from fastapi import UploadFile, File
+import os
+import shutil
+
+@router.post("/sources/upload")
+async def upload_source_file(file: UploadFile = File(...)):
+    """Sube un archivo transaccional y retorna la ruta local para configurarla en el sistema."""
+    upload_dir = "/app/data/uploads"
+    os.makedirs(upload_dir, exist_ok=True)
+    
+    timestamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+    file_path = os.path.join(upload_dir, f"{timestamp}_{file.filename}")
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+        
+    return {"status": "ok", "message": "File uploaded successfully", "path": file_path}
 
 @router.post("/sources", response_model=DataSourceResponse)
 def create_source(source: DataSourceCreate, db: Session = Depends(get_db)):
@@ -208,15 +288,18 @@ def get_rules(db: Session = Depends(get_db)):
 @router.post("/rules", response_model=MappingRuleResponse)
 def create_rule(rule: MappingRuleCreate, db: Session = Depends(get_db)):
     from src.infrastructure.models import MappingRuleDBModel
+    from src.infrastructure.scheduler import add_or_update_job
     db_rule = MappingRuleDBModel(**rule.dict())
     db.add(db_rule)
     db.commit()
     db.refresh(db_rule)
+    add_or_update_job(db_rule.id, db)
     return db_rule
 
 @router.put("/rules/{rule_id}", response_model=MappingRuleResponse)
 def update_rule(rule_id: int, rule: MappingRuleCreate, db: Session = Depends(get_db)):
     from src.infrastructure.models import MappingRuleDBModel
+    from src.infrastructure.scheduler import add_or_update_job
     db_rule = db.query(MappingRuleDBModel).filter(MappingRuleDBModel.id == rule_id).first()
     if not db_rule:
         from fastapi import HTTPException
@@ -225,23 +308,5 @@ def update_rule(rule_id: int, rule: MappingRuleCreate, db: Session = Depends(get
         setattr(db_rule, key, value)
     db.commit()
     db.refresh(db_rule)
+    add_or_update_job(db_rule.id, db)
     return db_rule
-
-def trigger_scheduled_conciliation(config_id: str):
-    """Función de background invocada por APScheduler cuando toca el Cron."""
-    print(f"[{datetime.datetime.now()}] Iniciando conciliación programada para config_id={config_id}")
-    # Nota: Aquí en una BD real, buscarías la `config` por id
-    db = SessionLocal()
-    try:
-        repository = PostgresResultRepository(db)
-        readers = [JsonParser(), XlsxParser(), ApiParser()]
-        use_case = ExecuteConciliationUseCase(readers=readers, repository=repository)
-        
-        # Simulación de cargar config (mock para el MVP)
-        # config = load_config_from_db(config_id, db)
-        pass
-    except Exception as e:
-        print(f"Error ejecutando tarea programada: {e}")
-    finally:
-        db.close()
-
