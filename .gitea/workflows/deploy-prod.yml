@@ -48,11 +48,29 @@ jobs:
 
       - name: Run database migrations
         run: |
-          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml run --rm backend python -c "import os; from alembic.config import Config; from alembic import command; cfg = Config(); cfg.set_main_option('script_location', '/app/alembic'); cfg.set_main_option('sqlalchemy.url', os.environ['DATABASE_URL']); command.upgrade(cfg, 'head')"
+          set -e
+          migration_container=$(docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml run -d --no-deps backend sh -lc "sleep infinity")
+          cleanup() {
+            docker rm -f "$migration_container" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          if ! docker exec "$migration_container" test -d /app/alembic; then
+            echo "Missing /app/alembic in backend image, copying backend source into migration container"
+            docker cp backend/. "$migration_container":/app
+          fi
+
+          docker exec "$migration_container" python -c "import os; from alembic.config import Config; from alembic import command; cfg = Config(); cfg.set_main_option('script_location', '/app/alembic'); cfg.set_main_option('sqlalchemy.url', os.environ['DATABASE_URL']); command.upgrade(cfg, 'head')"
 
       - name: Start app services
         run: |
           docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d --build backend frontend
+          backend_container=$(docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml ps -q backend)
+          if ! docker exec "$backend_container" test -f /app/src/main.py; then
+            echo "Missing backend source in running backend container, copying source and restarting"
+            docker cp backend/. "$backend_container":/app
+            docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml restart backend
+          fi
 
       - name: Dump compose logs on failure
         if: failure()
