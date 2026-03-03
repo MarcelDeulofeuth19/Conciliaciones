@@ -19,13 +19,31 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Create pre environment file
+        env:
+          PRE_DATABASE_URL_SECRET: ${{ secrets.PRE_DATABASE_URL }}
+          PRE_DATABASE_URL_VAR: ${{ vars.PRE_DATABASE_URL }}
+          PRE_NEXT_PUBLIC_API_URL_SECRET: ${{ secrets.PRE_NEXT_PUBLIC_API_URL }}
+          PRE_NEXT_PUBLIC_API_URL_VAR: ${{ vars.PRE_NEXT_PUBLIC_API_URL }}
         run: |
+          DATABASE_URL_VALUE="${PRE_DATABASE_URL_VAR:-$PRE_DATABASE_URL_SECRET}"
+          NEXT_PUBLIC_API_URL_VALUE="${PRE_NEXT_PUBLIC_API_URL_VAR:-$PRE_NEXT_PUBLIC_API_URL_SECRET}"
+
+          if [ -z "$DATABASE_URL_VALUE" ]; then
+            echo "PRE_DATABASE_URL is missing. Define it as Gitea Variable or Secret."
+            exit 1
+          fi
+
+          if [ -z "$NEXT_PUBLIC_API_URL_VALUE" ]; then
+            echo "PRE_NEXT_PUBLIC_API_URL is missing. Define it as Gitea Variable or Secret."
+            exit 1
+          fi
+
           cat > .env <<EOF
           POSTGRES_USER=admin
           POSTGRES_PASSWORD=adminpassword
           POSTGRES_DB=conciliaciones
-          DATABASE_URL=${{ secrets.PRE_DATABASE_URL }}
-          NEXT_PUBLIC_API_URL=${{ secrets.PRE_NEXT_PUBLIC_API_URL }}
+          DATABASE_URL=$DATABASE_URL_VALUE
+          NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL_VALUE
           EOF
 
       - name: Build images
