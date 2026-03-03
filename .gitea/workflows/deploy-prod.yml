@@ -48,7 +48,7 @@ jobs:
 
       - name: Run database migrations
         run: |
-          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml run --rm backend sh -lc "alembic -c /app/alembic.ini upgrade head"
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml run --rm backend python -c "import os; from alembic.config import Config; from alembic import command; cfg = Config(); cfg.set_main_option('script_location', '/app/alembic'); cfg.set_main_option('sqlalchemy.url', os.environ['DATABASE_URL']); command.upgrade(cfg, 'head')"
 
       - name: Start app services
         run: |
