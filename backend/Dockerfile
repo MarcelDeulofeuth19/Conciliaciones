@@ -12,6 +12,6 @@ COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-# The code will be mounted as a volume in docker-compose
-# EXPOSE 8000
-# CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# Include app code and migration files in the image so CI/CD deploys
+# do not depend on host bind mounts.
+COPY . .

@@ -27,12 +27,12 @@ jobs:
 
       - name: Build and deploy production
         run: |
-          docker compose down --remove-orphans
-          docker compose up -d --build --remove-orphans
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml down --remove-orphans
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d --build --remove-orphans
 
       - name: Run database migrations
         run: |
-          docker compose exec -T backend sh -lc "alembic -c /app/alembic.ini upgrade head"
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml exec -T backend sh -lc "alembic -c /app/alembic.ini upgrade head"
 
       - name: Cleanup dangling images
         run: |
