@@ -1,9 +1,9 @@
 name: Deploy Pre
 
 on:
-  push:
-    branches:
-      - pre
+#  push:
+#    branches:
+#      - pre
   workflow_dispatch:
 
 env:
