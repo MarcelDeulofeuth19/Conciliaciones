@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xargs wc -l)",
+      "WebFetch(domain:www.alocredit.co)",
+      "Bash(npx --no-install tsc --noEmit)",
+      "PowerShell(Get-Item *)"
+    ]
+  }
+}

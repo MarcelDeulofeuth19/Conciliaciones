@@ -3,26 +3,599 @@
 @import "../../node_modules/preline/variants.css";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Paleta corporativa */
+  --brand-50:  #eef4ff;
+  --brand-100: #d9e6ff;
+  --brand-200: #b8d0ff;
+  --brand-300: #8aafff;
+  --brand-400: #5c87ff;
+  --brand-500: #3661f5;
+  --brand-600: #2347db;
+  --brand-700: #1c39b0;
+  --brand-800: #1b328c;
+  --brand-900: #1b2e6f;
+
+  --success-50:  #ecfdf5;
+  --success-500: #10b981;
+  --success-700: #047857;
+
+  --warn-50:  #fffbeb;
+  --warn-500: #f59e0b;
+  --warn-700: #b45309;
+
+  --danger-50:  #fef2f2;
+  --danger-500: #ef4444;
+  --danger-700: #b91c1c;
+
+  /* Grises */
+  --gray-50:  #f8fafc;
+  --gray-100: #f1f5f9;
+  --gray-200: #e2e8f0;
+  --gray-300: #cbd5e1;
+  --gray-400: #94a3b8;
+  --gray-500: #64748b;
+  --gray-600: #475569;
+  --gray-700: #334155;
+  --gray-800: #1e293b;
+  --gray-900: #0f172a;
+
+  --bg-app: var(--gray-50);
+  --foreground: var(--gray-900);
+
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shadow-md: 0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+  --shadow-lg: 0 10px 25px -5px rgb(15 23 42 / 0.08), 0 8px 10px -6px rgb(15 23 42 / 0.06);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
 }
 
 @theme inline {
-  --color-background: var(--background);
+  --color-background: var(--bg-app);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  border-color: var(--gray-200);
 }
 
-body {
-  background: var(--background);
+html, body {
+  background: var(--bg-app);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbar fino */
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--gray-400); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Animaciones reutilizables */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.animate-fade-in { animation: fade-in 0.25s ease-out; }
+.animate-scale-in { animation: scale-in 0.2s ease-out; }
+.shimmer {
+  background: linear-gradient(90deg, var(--gray-100) 0%, var(--gray-200) 50%, var(--gray-100) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* Botones / inputs base */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 14px; border-radius: var(--radius-md); font-weight: 500; font-size: 14px;
+  transition: all 0.15s ease; cursor: pointer; border: 1px solid transparent;
+  line-height: 1.2; white-space: nowrap;
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary { background: var(--brand-600); color: white; }
+.btn-primary:hover:not(:disabled) { background: var(--brand-700); box-shadow: var(--shadow-md); }
+.btn-secondary { background: white; color: var(--gray-800); border-color: var(--gray-300); }
+.btn-secondary:hover:not(:disabled) { background: var(--gray-50); border-color: var(--gray-400); }
+.btn-danger { background: var(--danger-500); color: white; }
+.btn-danger:hover:not(:disabled) { background: var(--danger-700); }
+.btn-ghost { background: transparent; color: var(--gray-700); }
+.btn-ghost:hover:not(:disabled) { background: var(--gray-100); }
+.btn-sm { padding: 5px 10px; font-size: 12.5px; }
+
+.input {
+  width: 100%; padding: 8px 12px; border: 1px solid var(--gray-300); border-radius: var(--radius-md);
+  background: white; color: var(--gray-900); font-size: 14px; transition: all 0.15s ease;
+}
+.input:focus {
+  outline: none; border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgb(54 97 245 / 0.12);
+}
+.input:disabled { background: var(--gray-50); color: var(--gray-500); }
+.label { display:block; font-size: 13px; font-weight: 500; color: var(--gray-700); margin-bottom: 4px; }
+
+/* Cards */
+.card { background: white; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.card-pad { padding: 20px; }
+
+/* Tablas */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.table thead th {
+  background: var(--gray-50); color: var(--gray-600); font-weight: 500; text-align: left;
+  padding: 10px 14px; border-bottom: 1px solid var(--gray-200);
+  font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.table tbody td { padding: 12px 14px; border-bottom: 1px solid var(--gray-100); }
+.table tbody tr:hover { background: var(--gray-50); }
+.table tbody tr:last-child td { border-bottom: none; }
+
+/* Badges */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+}
+.badge-success { background: var(--success-50); color: var(--success-700); }
+.badge-warn    { background: var(--warn-50); color: var(--warn-700); }
+.badge-danger  { background: var(--danger-50); color: var(--danger-700); }
+.badge-info    { background: var(--brand-50); color: var(--brand-700); }
+.badge-neutral { background: var(--gray-100); color: var(--gray-700); }
+
+/* Sidebar */
+.sidebar-link {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 12px; border-radius: var(--radius-md); color: var(--gray-300);
+  font-size: 14px; font-weight: 500; transition: all 0.15s ease;
+}
+.sidebar-link:hover { background: rgb(255 255 255 / 0.06); color: white; }
+.sidebar-link.active { background: var(--brand-600); color: white; box-shadow: var(--shadow-md); }
+.sidebar-link.active:hover { background: var(--brand-500); }
+
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+/* ============================================================
+   LOGIN  —  Institucional fintech  ·  Alocredit brand only
+   Paleta: brand-50 → brand-900 + grises neutrales. Sin tonos
+   ajenos a la marca. Tipografía Geist + Geist Mono.
+   ============================================================ */
+
+.alo-login {
+  /* Marca Alocredit (brand-* en :root) */
+  --navy-deep:      #14246a;
+  --navy:           #1b2e6f;            /* brand-900 */
+  --brand:          #1c39b0;            /* brand-700 — acento primario */
+  --brand-2:        #2347db;            /* brand-600 */
+  --brand-glow:     #5c87ff;            /* brand-400 — sobre fondo navy */
+  --brand-light:    #8aafff;            /* brand-300 */
+  --brand-soft:     #eef4ff;            /* brand-50 */
+
+  /* Neutrales */
+  --surface:        #ffffff;
+  --surface-2:      #f8fafc;            /* gray-50 */
+  --ink:            #0f172a;            /* gray-900 */
+  --ink-2:          #334155;            /* gray-700 */
+  --ink-3:          #64748b;            /* gray-500 */
+  --ink-4:          #94a3b8;            /* gray-400 */
+  --rule:           #e2e8f0;            /* gray-200 */
+  --rule-strong:    #cbd5e1;            /* gray-300 */
+
+  /* Texto sobre fondo navy */
+  --on-dark:        #ffffff;
+  --on-dark-2:      rgba(255,255,255,0.78);
+  --on-dark-3:      rgba(255,255,255,0.55);
+  --on-dark-4:      rgba(255,255,255,0.32);
+  --on-dark-rule:   rgba(255,255,255,0.12);
+  --on-dark-rule-2: rgba(255,255,255,0.22);
+
+  position: relative;
+  min-height: 100vh;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-feature-settings: "ss01", "cv11", "cv02";
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* ---- Grid de dos columnas ---- */
+.alo-shell {
+  position: relative; z-index: 1;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+@media (min-width: 1024px) {
+  .alo-shell { grid-template-columns: 1.05fr 1fr; }
+}
+
+/* ============================================================
+   LEFT  ·  panel navy institucional
+   ============================================================ */
+.alo-left {
+  position: relative;
+  display: none;
+  padding: 56px 64px;
+  flex-direction: column;
+  min-height: 100vh;
+  color: var(--on-dark);
+  background:
+    radial-gradient(60% 50% at 100% 0%, rgba(92, 135, 255, 0.18), transparent 62%),
+    radial-gradient(55% 45% at 0% 100%, rgba(35,  71, 219, 0.22), transparent 62%),
+    linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
+  overflow: hidden;
+}
+@media (min-width: 1024px) { .alo-left { display: flex; } }
+
+/* Grilla sutil — referencia visual al libro contable */
+.alo-left::before {
+  content: "";
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right,  rgba(255,255,255,0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 30% 40%, black 30%, transparent 80%);
+  pointer-events: none;
+}
+/* Línea de luz vertical en el borde derecho */
+.alo-left::after {
+  content: "";
+  position: absolute; top: 0; right: 0; bottom: 0; width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(255,255,255,0.20), transparent);
+  pointer-events: none;
+}
+
+.alo-left-inner {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column;
+  flex: 1;
+}
+.alo-left-top {
+  display: flex; flex-direction: column;
+  gap: 56px;
+}
+
+/* ---- Brandmark con logo real ---- */
+.alo-brandmark {
+  display: flex; align-items: center; gap: 14px;
+}
+.alo-logo {
+  width: 50px; height: 50px;
+  border-radius: 12px;
+  background: #ffffff;
+  display: grid; place-items: center;
+  padding: 6px;
+  box-shadow:
+    inset 0 -1px 0 rgba(28, 57, 176, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.10);
+  flex-shrink: 0;
+}
+.alo-logo img {
+  display: block;
+  width: 100%; height: 100%;
+  object-fit: contain;
+}
+.alo-brandtext { line-height: 1.15; }
+.alo-brandtag {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--on-dark-3);
+}
+.alo-brandtag-strong {
+  display: block;
+  font-family: var(--font-geist-sans), sans-serif;
+  font-size: 14.5px;
+  letter-spacing: -0.005em;
+  font-weight: 500;
+  text-transform: none;
+  color: var(--on-dark);
+  margin-bottom: 4px;
+}
+
+.alo-hero {
+  max-width: 540px;
+  margin: 0;
+}
+.alo-eyebrow {
+  display: inline-flex; align-items: center; gap: 12px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--on-dark-3);
+  margin-bottom: 32px;
+}
+.alo-eyebrow::before {
+  content: ""; width: 28px; height: 1px; background: var(--on-dark-3);
+}
+
+.alo-headline {
+  font-family: var(--font-geist-sans), -apple-system, sans-serif;
+  font-weight: 500;
+  font-size: clamp(42px, 5vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  color: var(--on-dark);
+  margin: 0;
+  /* Visible por defecto. La rotación usa .is-out para hacer fade-out. */
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.5s cubic-bezier(.2,.7,.2,1),
+    transform 0.5s cubic-bezier(.2,.7,.2,1);
+  min-height: 4.5em;
+}
+.alo-headline.is-out {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.alo-headline em {
+  font-style: normal;
+  color: var(--brand-light);
+  font-weight: 500;
+}
+
+.alo-sub {
+  margin-top: 22px;
+  max-width: 460px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--on-dark-2);
+}
+
+/* ---- Libro contable en vivo ---- */
+.alo-ledger {
+  margin-top: 32px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.025) 100%);
+  border: 1px solid var(--on-dark-rule);
+  border-radius: 12px;
+  padding: 16px 18px;
+  max-width: 460px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.06),
+    0 30px 60px -40px rgba(0, 0, 0, 0.5);
+}
+.alo-ledger-head {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--on-dark-3);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--on-dark-rule);
+}
+.alo-pulse {
+  width: 7px; height: 7px; border-radius: 999px;
+  background: var(--brand-light);
+  box-shadow: 0 0 0 0 rgba(138, 175, 255, 0.55);
+  animation: alo-pulse 2s ease-out infinite;
+}
+@keyframes alo-pulse {
+  0%   { box-shadow: 0 0 0 0    rgba(138, 175, 255, 0.55); }
+  70%  { box-shadow: 0 0 0 10px rgba(138, 175, 255, 0);    }
+  100% { box-shadow: 0 0 0 0    rgba(138, 175, 255, 0);    }
+}
+.alo-ledger-rows {
+  list-style: none; margin: 0; padding: 8px 0 4px;
+}
+.alo-ledger-rows li {
+  display: grid;
+  grid-template-columns: 1fr auto 20px;
+  gap: 12px; align-items: baseline;
+  padding: 8px 0;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-dark-2);
+  border-bottom: 1px dashed var(--on-dark-rule);
+}
+.alo-ledger-rows li:last-child { border-bottom: none; }
+.alo-ledger-rows .ref { color: var(--brand-light); letter-spacing: 0.04em; }
+.alo-ledger-rows .amt { color: var(--on-dark); }
+.alo-ledger-rows .ok  {
+  color: var(--brand-light); text-align: right;
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+.alo-footer {
+  margin-top: auto;
+  padding-top: 56px;
+  display: flex; justify-content: space-between; align-items: center;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--on-dark-4);
+}
+.alo-footer .dot {
+  width: 3px; height: 3px; border-radius: 999px;
+  background: var(--on-dark-4);
+  display: inline-block; margin: 0 8px; vertical-align: middle;
+}
+
+/* ============================================================
+   RIGHT  ·  panel blanco institucional
+   ============================================================ */
+.alo-right {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  padding: 40px 24px;
+  min-height: 100vh;
+  background:
+    radial-gradient(60% 40% at 100% 0%, rgba(28, 57, 176, 0.04), transparent 60%),
+    var(--surface);
+}
+@media (min-width: 1024px) { .alo-right { padding: 56px 64px; } }
+
+.alo-card {
+  width: 100%;
+  max-width: 400px;
+  position: relative;
+}
+
+.alo-mobile-brand {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 40px;
+}
+.alo-mobile-brand .alo-logo {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  width: 46px; height: 46px;
+}
+.alo-mobile-brand .alo-brandtag        { color: var(--ink-3); }
+.alo-mobile-brand .alo-brandtag-strong { color: var(--ink); }
+@media (min-width: 1024px) { .alo-mobile-brand { display: none; } }
+
+.alo-welcome {
+  margin-bottom: 26px;
+}
+.alo-welcome h2 {
+  font-family: var(--font-geist-sans), sans-serif;
+  font-weight: 500;
+  font-size: clamp(26px, 3vw, 32px);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  margin: 0;
+}
+.alo-welcome h2 em {
+  font-style: normal;
+  color: var(--brand);
+  font-weight: 500;
+}
+.alo-welcome p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: var(--ink-3);
+  line-height: 1.55;
+}
+
+.alo-form {
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+.alo-field { position: relative; }
+.alo-field label {
+  display: block;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.alo-input {
+  width: 100%;
+  padding: 13px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 14.5px;
+  color: var(--ink);
+  font-family: inherit;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.02);
+}
+.alo-input::placeholder { color: var(--ink-4); }
+.alo-input:hover { border-color: var(--rule-strong); }
+.alo-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(28, 57, 176, 0.12);
+}
+.alo-input.pwd { padding-right: 50px; }
+
+.alo-eye {
+  position: absolute; right: 6px; bottom: 6px;
+  width: 36px; height: 36px;
+  display: grid; place-items: center;
+  border: none; background: transparent; cursor: pointer;
+  color: var(--ink-3); border-radius: 8px;
+  transition: all 0.15s ease;
+}
+.alo-eye:hover { color: var(--brand); background: var(--brand-soft); }
+
+.alo-error {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 11px 13px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  color: #9b1c1c;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.alo-submit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%;
+  padding: 14px 20px;
+  background: var(--brand);
+  color: var(--on-dark);
+  border: 1px solid var(--brand);
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(.2,.7,.2,1);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    0 6px 16px -8px rgba(28, 57, 176, 0.55);
+  margin-top: 8px;
+}
+.alo-submit:hover:not(:disabled) {
+  background: #15308c;          /* brand-800-ish */
+  border-color: #15308c;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    0 10px 24px -10px rgba(28, 57, 176, 0.7);
+}
+.alo-submit:active:not(:disabled) { transform: translateY(1px); }
+.alo-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.alo-trust {
+  margin-top: 28px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ink-4);
+}
+.alo-trust::before, .alo-trust::after {
+  content: ""; flex: 1; max-width: 40px; height: 1px; background: var(--rule);
+}
+
+.alo-help {
+  margin-top: 16px; text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+.alo-help a { color: var(--brand); text-decoration: none; font-weight: 500; }
+.alo-help a:hover { text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) {
+  .alo-login *, .alo-login *::before, .alo-login *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

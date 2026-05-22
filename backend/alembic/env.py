@@ -21,7 +21,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from src.infrastructure.database import Base, settings
-from src.infrastructure.models import *
+from src.infrastructure.models import *  # noqa: F401, F403
+from src.infrastructure.auth.models import *  # noqa: F401, F403
+from src.infrastructure.payment_reconciliation.models import *  # noqa: F401, F403
 
 # add your model's MetaData object here
 # for 'autogenerate' support
