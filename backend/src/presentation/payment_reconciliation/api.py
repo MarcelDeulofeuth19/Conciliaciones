@@ -225,8 +225,10 @@ async def run_reconciliation(
     # 3) Si el periodo incluye HOY (zona Bogota), las internas pueden seguir
     # llegando durante el dia: bypass automatico del cache de runs y del snapshot
     # del job de las 5am — siempre regeneramos con datos frescos.
+    # OJO: ff es limite EXCLUSIVO (00:00 del dia siguiente al ultimo dia inclusivo).
+    # Si el ultimo dia inclusivo es HOY -> ff.date() == hoy+1 -> usar '>' estricto.
     today_local = datetime.now(ZoneInfo(settings.TZ)).date()
-    period_includes_today = ff.date() >= today_local
+    period_includes_today = ff.date() > today_local
     if period_includes_today:
         force = True
     force_live_internas = period_includes_today
