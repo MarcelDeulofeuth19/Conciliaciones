@@ -261,7 +261,7 @@ function PagosInner() {
                     </td>
                     <td className="text-slate-700">{r.user_email}</td>
                     <td className="text-xs text-slate-600 whitespace-nowrap">
-                      {new Date(r.fecha_inicio).toLocaleDateString("es-CO")} – {new Date(r.fecha_fin).toLocaleDateString("es-CO")}
+                      {new Date(r.fecha_inicio).toLocaleDateString("es-CO")} – {formatPeriodEnd(r.fecha_fin)}
                     </td>
                     <td className="text-xs text-slate-600 whitespace-nowrap" title={r.finished_at || r.started_at}>
                       {formatRunDate(r.finished_at || r.started_at)}
@@ -405,6 +405,16 @@ function formatRunDate(iso?: string | null) {
     day: "2-digit", month: "2-digit", year: "numeric",
     hour: "2-digit", minute: "2-digit",
   });
+}
+
+// fecha_fin se almacena como limite EXCLUSIVO (00:00 del dia siguiente al ultimo dia).
+// Para mostrarle al usuario el ultimo dia inclusivo, restamos 1 dia.
+function formatPeriodEnd(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  d.setDate(d.getDate() - 1);
+  return d.toLocaleDateString("es-CO");
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -619,7 +629,7 @@ function RunDetailModal({
       }
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600 mb-4">
-        <span><b className="text-slate-700">Periodo:</b> {new Date(run.fecha_inicio).toLocaleDateString("es-CO")} – {new Date(run.fecha_fin).toLocaleDateString("es-CO")}</span>
+        <span><b className="text-slate-700">Periodo:</b> {new Date(run.fecha_inicio).toLocaleDateString("es-CO")} – {formatPeriodEnd(run.fecha_fin)}</span>
         <span><b className="text-slate-700">Generado:</b> {formatRunDate(run.finished_at || run.started_at)}</span>
         {run.served_from_cache_of && (
           <span className="badge badge-info" title={`Servido por cache del run #${run.served_from_cache_of}`}>cache de #{run.served_from_cache_of}</span>
