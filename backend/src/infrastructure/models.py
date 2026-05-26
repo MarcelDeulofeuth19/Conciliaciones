@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, Numeric
 from sqlalchemy.orm import relationship
 from src.infrastructure.database import Base
 
@@ -24,7 +24,7 @@ class RawDataDBModel(Base):
     fuente = Column(String, index=True) # e.g., 'CBS', 'AH'
     fecha_extraccion = Column(DateTime, index=True)
     id_origen = Column(String, index=True)
-    monto = Column(Float)
+    monto = Column(Numeric(18, 2))
     fecha_transaccion = Column(DateTime)
     datos_completos = Column(String) # JSON string with all extra data
     estado_conciliacion = Column(String, default="PENDIENTE") # PENDIENTE, CONCILIADO, ERROR
@@ -52,7 +52,7 @@ class MappingRuleDBModel(Base):
     fuente_b = Column(String)
     llaves_a = Column(String)  # comma separated
     llaves_b = Column(String)  # comma separated
-    tolerancia = Column(Float, default=0.0)
+    tolerancia = Column(Numeric(18, 4), default=0)
     cron_schedule = Column(String, nullable=True)
     dias_atras_inicio = Column(Integer, default=0)
     hora_inicio = Column(String, default="00:00")

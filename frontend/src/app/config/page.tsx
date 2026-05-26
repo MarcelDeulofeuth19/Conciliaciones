@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import { authFetch } from '@/lib/auth';
 
 export default function ConfigPage() {
     const [sources, setSources] = useState<any[]>([]);
@@ -10,8 +11,8 @@ export default function ConfigPage() {
         setLoading(true);
         try {
             const [sourcesRes, rulesRes] = await Promise.all([
-                fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources`),
-                fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules`)
+                authFetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources`),
+                authFetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules`)
             ]);
 
             if (sourcesRes.ok) setSources(await sourcesRes.json());
@@ -55,7 +56,7 @@ export default function ConfigPage() {
                 return;
             }
 
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/test`, {
+            const res = await authFetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/test`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ formato, url })
@@ -80,7 +81,7 @@ export default function ConfigPage() {
         formData.append("file", file);
 
         try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/upload`, {
+            const res = await authFetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources/upload`, {
                 method: 'POST',
                 body: formData
             });
@@ -116,7 +117,7 @@ export default function ConfigPage() {
                 : `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/sources`;
             const method = editingSource ? 'PUT' : 'POST';
 
-            const res = await fetch(url, {
+            const res = await authFetch(url, {
                 method: method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(newSource)
@@ -162,7 +163,7 @@ export default function ConfigPage() {
                 : `${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/rules`;
             const method = editingRule ? 'PUT' : 'POST';
 
-            const res = await fetch(url, {
+            const res = await authFetch(url, {
                 method: method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(newRule)
@@ -181,7 +182,7 @@ export default function ConfigPage() {
 
     const handleExecuteRule = async (ruleId: number) => {
         try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/execute/${ruleId}`, {
+            const res = await authFetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/conciliation/execute/${ruleId}`, {
                 method: 'POST'
             });
             if (res.ok) {
@@ -219,7 +220,7 @@ export default function ConfigPage() {
                             <div className="space-y-4">
                                 {sources.map((src) => (
                                     <div key={src.id} className="flex items-center gap-x-4 p-3 hover:bg-gray-50 dark:hover:bg-neutral-800/50 rounded-lg transition-colors border border-transparent hover:border-gray-200 dark:hover:border-neutral-700">
-                                        <div className={`flex-shrink-0 size-10 bg-${src.color || 'blue'}-50 text-${src.color || 'blue'}-600 rounded-lg flex justify-center items-center dark:bg-${src.color || 'blue'}-900/30 dark:text-${src.color || 'blue'}-500`}>
+                                        <div className="flex-shrink-0 size-10 bg-blue-50 text-blue-600 rounded-lg flex justify-center items-center dark:bg-blue-900/30 dark:text-blue-500">
                                             <svg className="size-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></svg>
                                         </div>
                                         <div className="grow">

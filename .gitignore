@@ -2,6 +2,11 @@
 .env
 .env.local
 
+# Claude Code local config (puede contener literales de comandos ejecutados
+# durante la sesion, incluyendo IPs internas y passwords de prueba).
+# Mantener fuera de git para no filtrar info sensible.
+.claude/settings.local.json
+
 # Python
 __pycache__/
 *.py[cod]
@@ -45,6 +50,9 @@ frontend/.yarn/*
 !frontend/.yarn/releases
 !frontend/.yarn/sdks
 !frontend/.yarn/versions
+
+# Runtime data: archivos subidos por usuarios. No deben versionarse.
+backend/data/uploads/
 
 # IDE / OS
 .vscode/

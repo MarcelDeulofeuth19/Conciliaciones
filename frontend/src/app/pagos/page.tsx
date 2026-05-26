@@ -39,7 +39,10 @@ interface RunDetail {
   error_message: string | null;
   fecha_inicio: string;
   fecha_fin: string;
+  started_at: string;
+  finished_at: string | null;
   excel_disponible: boolean;
+  served_from_cache_of?: number | null;
   kpis: any | null;
 }
 
@@ -108,29 +111,37 @@ function PagosInner() {
   }, [pollingId]);
 
   const [cacheNotice, setCacheNotice] = useState<{ runId: number; cachedId: number; ageDays: number | null } | null>(null);
+  const [submittingRun, setSubmittingRun] = useState(false);
 
   const onSubmitRun = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // Guard contra doble/triple submit: si ya hay un POST en vuelo, ignorar.
+    if (submittingRun) return;
     const form = e.currentTarget;
     const fd = new FormData(form);
     const fi = (fd.get("fecha_inicio") as string) + "T00:00:00";
     const ff = (fd.get("fecha_fin") as string) + "T23:59:59";
     fd.set("fecha_inicio", fi);
     fd.set("fecha_fin", ff);
-    const res = await authFetch(`${API}/api/v1/payments/run`, { method: "POST", body: fd });
-    if (res.ok) {
-      const data = await res.json();
-      setShowRun(false);
-      form.reset();
-      loadRuns();
-      if (data.from_cache) {
-        setCacheNotice({ runId: data.run_id, cachedId: data.cached_run_id, ageDays: data.cached_run_age_days });
-      } else if (data.status === "QUEUED") {
-        setPollingId(data.run_id);
+    setSubmittingRun(true);
+    try {
+      const res = await authFetch(`${API}/api/v1/payments/run`, { method: "POST", body: fd });
+      if (res.ok) {
+        const data = await res.json();
+        setShowRun(false);
+        form.reset();
+        loadRuns();
+        if (data.from_cache) {
+          setCacheNotice({ runId: data.run_id, cachedId: data.cached_run_id, ageDays: data.cached_run_age_days });
+        } else if (data.status === "QUEUED") {
+          setPollingId(data.run_id);
+        }
+      } else {
+        const j = await res.json().catch(() => ({}));
+        alert(`Error: ${j.detail || res.statusText}`);
       }
-    } else {
-      const j = await res.json().catch(() => ({}));
-      alert(`Error: ${j.detail || res.statusText}`);
+    } finally {
+      setSubmittingRun(false);
     }
   };
 
@@ -230,6 +241,7 @@ function PagosInner() {
                   <th>Run</th>
                   <th>Usuario</th>
                   <th>Periodo</th>
+                  <th>Generado</th>
                   <th>Estado</th>
                   <th>Conciliados</th>
                   <th>Múltiples</th>
@@ -250,6 +262,9 @@ function PagosInner() {
                     <td className="text-slate-700">{r.user_email}</td>
                     <td className="text-xs text-slate-600 whitespace-nowrap">
                       {new Date(r.fecha_inicio).toLocaleDateString("es-CO")} – {new Date(r.fecha_fin).toLocaleDateString("es-CO")}
+                    </td>
+                    <td className="text-xs text-slate-600 whitespace-nowrap" title={r.finished_at || r.started_at}>
+                      {formatRunDate(r.finished_at || r.started_at)}
                     </td>
                     <td><StatusBadge status={r.status} /></td>
                     <td className="text-emerald-700 font-medium">{r.total_conciliados}</td>
@@ -286,7 +301,7 @@ function PagosInner() {
         )}
       </div>
 
-      {showRun && <RunWizard onClose={() => setShowRun(false)} onSubmit={onSubmitRun} />}
+      {showRun && <RunWizard onClose={() => setShowRun(false)} onSubmit={onSubmitRun} submitting={submittingRun} />}
       {selectedRun && (
         <RunDetailModal
           run={selectedRun}
@@ -382,6 +397,16 @@ function KPICard({
   );
 }
 
+function formatRunDate(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  return d.toLocaleString("es-CO", {
+    day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit",
+  });
+}
+
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { cls: string; label: string }> = {
     QUEUED:  { cls: "badge-neutral", label: "En cola" },
@@ -416,7 +441,7 @@ function EmptyState({ canExecute, onNew }: { canExecute: boolean; onNew: () => v
 /* ============================================================
    Wizard
 ============================================================ */
-function RunWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (e: FormEvent<HTMLFormElement>) => void }) {
+function RunWizard({ onClose, onSubmit, submitting }: { onClose: () => void; onSubmit: (e: FormEvent<HTMLFormElement>) => void; submitting: boolean }) {
   const [step, setStep] = useState(1);
   const [files, setFiles] = useState<{ pse?: File; efecty?: File; bancolombia_92380?: File }>({});
 
@@ -523,8 +548,12 @@ function RunWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (e: F
               </button>
             )}
             {step === 3 && (
-              <button type="submit" className="btn btn-primary">
-                <IconUpload size={16} /> Ejecutar conciliación
+              <button type="submit" className="btn btn-primary" disabled={submitting} aria-busy={submitting}>
+                {submitting ? (
+                  <><span className="spinner" /> Ejecutando…</>
+                ) : (
+                  <><IconUpload size={16} /> Ejecutar conciliación</>
+                )}
               </button>
             )}
           </div>
@@ -589,6 +618,13 @@ function RunDetailModal({
           : null
       }
     >
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600 mb-4">
+        <span><b className="text-slate-700">Periodo:</b> {new Date(run.fecha_inicio).toLocaleDateString("es-CO")} – {new Date(run.fecha_fin).toLocaleDateString("es-CO")}</span>
+        <span><b className="text-slate-700">Generado:</b> {formatRunDate(run.finished_at || run.started_at)}</span>
+        {run.served_from_cache_of && (
+          <span className="badge badge-info" title={`Servido por cache del run #${run.served_from_cache_of}`}>cache de #{run.served_from_cache_of}</span>
+        )}
+      </div>
       <DetailKPIs kpis={run.kpis} />
 
       <div className="flex items-center gap-2 mt-5 mb-3 flex-wrap">

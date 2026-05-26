@@ -34,6 +34,20 @@ class PaymentReconciliationRunRepository:
             .first()
         )
 
+    def find_inflight(self, input_hash: str) -> Optional[PaymentReconciliationRunDBModel]:
+        """Devuelve el run mas reciente con ese hash que esta QUEUED o RUNNING.
+        Sirve para deduplicar dobles-submits: si ya hay uno en vuelo con el mismo
+        input, no encolamos otro."""
+        return (
+            self.db.query(PaymentReconciliationRunDBModel)
+            .filter(
+                PaymentReconciliationRunDBModel.input_hash == input_hash,
+                PaymentReconciliationRunDBModel.status.in_(["QUEUED", "RUNNING"]),
+            )
+            .order_by(PaymentReconciliationRunDBModel.started_at.desc())
+            .first()
+        )
+
     def list_for_period(self, fecha_inicio, fecha_fin):
         """Todos los runs OK que cubren un periodo (overlap)."""
         return (

@@ -17,40 +17,43 @@ jobs:
 
       - name: Create prod environment file
         env:
-          PROD_POSTGRES_USER_SECRET: ${{ secrets.PROD_POSTGRES_USER }}
-          PROD_POSTGRES_USER_VAR: ${{ vars.PROD_POSTGRES_USER }}
-          PROD_POSTGRES_PASSWORD_SECRET: ${{ secrets.PROD_POSTGRES_PASSWORD }}
-          PROD_POSTGRES_PASSWORD_VAR: ${{ vars.PROD_POSTGRES_PASSWORD }}
-          PROD_POSTGRES_DB_SECRET: ${{ secrets.PROD_POSTGRES_DB }}
-          PROD_POSTGRES_DB_VAR: ${{ vars.PROD_POSTGRES_DB }}
-          PROD_DATABASE_URL_SECRET: ${{ secrets.PROD_DATABASE_URL }}
-          PROD_DATABASE_URL_VAR: ${{ vars.PROD_DATABASE_URL }}
-          PROD_NEXT_PUBLIC_API_URL_SECRET: ${{ secrets.PROD_NEXT_PUBLIC_API_URL }}
-          PROD_NEXT_PUBLIC_API_URL_VAR: ${{ vars.PROD_NEXT_PUBLIC_API_URL }}
+          PROD_POSTGRES_USER: ${{ secrets.PROD_POSTGRES_USER }}
+          PROD_POSTGRES_PASSWORD: ${{ secrets.PROD_POSTGRES_PASSWORD }}
+          PROD_POSTGRES_DB: ${{ secrets.PROD_POSTGRES_DB }}
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PROD_JWT_SECRET_KEY: ${{ secrets.PROD_JWT_SECRET_KEY }}
+          PROD_ADMIN_INITIAL_PASSWORD: ${{ secrets.PROD_ADMIN_INITIAL_PASSWORD }}
+          PROD_NEXT_PUBLIC_API_URL: ${{ vars.PROD_NEXT_PUBLIC_API_URL }}
+          PROD_ALLOWED_ORIGINS: ${{ vars.PROD_ALLOWED_ORIGINS }}
+          PROD_ALLOWED_HOSTS: ${{ vars.PROD_ALLOWED_HOSTS }}
         run: |
-          PROD_POSTGRES_USER_VALUE="${PROD_POSTGRES_USER_VAR:-$PROD_POSTGRES_USER_SECRET}"
-          PROD_POSTGRES_PASSWORD_VALUE="${PROD_POSTGRES_PASSWORD_VAR:-$PROD_POSTGRES_PASSWORD_SECRET}"
-          PROD_POSTGRES_DB_VALUE="${PROD_POSTGRES_DB_VAR:-$PROD_POSTGRES_DB_SECRET}"
-          PROD_DATABASE_URL_VALUE="${PROD_DATABASE_URL_VAR:-$PROD_DATABASE_URL_SECRET}"
-          PROD_NEXT_PUBLIC_API_URL_VALUE="${PROD_NEXT_PUBLIC_API_URL_VAR:-$PROD_NEXT_PUBLIC_API_URL_SECRET}"
+          set -e
+          for v in PROD_POSTGRES_USER PROD_POSTGRES_PASSWORD PROD_POSTGRES_DB PROD_DATABASE_URL PROD_JWT_SECRET_KEY PROD_ADMIN_INITIAL_PASSWORD PROD_NEXT_PUBLIC_API_URL PROD_ALLOWED_ORIGINS PROD_ALLOWED_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "$v missing. Define it as Gitea Secret/Variable."
+              exit 1
+            fi
+          done
 
-          if [ -z "$PROD_POSTGRES_USER_VALUE" ] || [ -z "$PROD_POSTGRES_PASSWORD_VALUE" ] || [ -z "$PROD_POSTGRES_DB_VALUE" ] || [ -z "$PROD_DATABASE_URL_VALUE" ] || [ -z "$PROD_NEXT_PUBLIC_API_URL_VALUE" ]; then
-            echo "Some PROD variables are missing. Define them as Gitea Variables or Secrets."
-            exit 1
-          fi
-
+          umask 077
           cat > .env <<EOF
-          POSTGRES_USER=$PROD_POSTGRES_USER_VALUE
-          POSTGRES_PASSWORD=$PROD_POSTGRES_PASSWORD_VALUE
-          POSTGRES_DB=$PROD_POSTGRES_DB_VALUE
-          DATABASE_URL=$PROD_DATABASE_URL_VALUE
-          NEXT_PUBLIC_API_URL=$PROD_NEXT_PUBLIC_API_URL_VALUE
+          POSTGRES_USER=$PROD_POSTGRES_USER
+          POSTGRES_PASSWORD=$PROD_POSTGRES_PASSWORD
+          POSTGRES_DB=$PROD_POSTGRES_DB
+          DATABASE_URL=$PROD_DATABASE_URL
+          JWT_SECRET_KEY=$PROD_JWT_SECRET_KEY
+          ADMIN_INITIAL_PASSWORD=$PROD_ADMIN_INITIAL_PASSWORD
+          ENV=production
+          ALLOWED_ORIGINS=$PROD_ALLOWED_ORIGINS
+          ALLOWED_HOSTS=$PROD_ALLOWED_HOSTS
+          TZ=America/Bogota
+          NEXT_PUBLIC_API_URL=$PROD_NEXT_PUBLIC_API_URL
           EOF
 
       - name: Build images
         run: |
           docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml down --remove-orphans
-          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml build backend
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml build backend frontend
 
       - name: Start database
         run: |
@@ -72,27 +75,13 @@ jobs:
         run: |
           set -e
           migration_container=$(docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml run -d --no-deps backend sh -lc "sleep infinity")
-          cleanup() {
-            docker rm -f "$migration_container" >/dev/null 2>&1 || true
-          }
+          cleanup() { docker rm -f "$migration_container" >/dev/null 2>&1 || true; }
           trap cleanup EXIT
-
-          if ! docker exec "$migration_container" test -d /app/alembic; then
-            echo "Missing /app/alembic in backend image, copying backend source into migration container"
-            docker cp backend/. "$migration_container":/app
-          fi
-
           docker exec "$migration_container" python -c "import os; from alembic.config import Config; from alembic import command; cfg = Config(); cfg.set_main_option('script_location', '/app/alembic'); cfg.set_main_option('sqlalchemy.url', os.environ['DATABASE_URL']); command.upgrade(cfg, 'head')"
 
       - name: Start app services
         run: |
-          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d --build backend frontend
-          backend_container=$(docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml ps -q backend)
-          if ! docker exec "$backend_container" test -f /app/src/main.py; then
-            echo "Missing backend source in running backend container, copying source and restarting"
-            docker cp backend/. "$backend_container":/app
-            docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml restart backend
-          fi
+          docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml up -d backend frontend
 
       - name: Dump compose logs on failure
         if: failure()
@@ -100,6 +89,8 @@ jobs:
           docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml ps
           docker compose -f docker-compose.yml -f .gitea/docker-compose.deploy.yml logs --tail=200 db backend frontend || true
 
-      - name: Cleanup dangling images
+      - name: Cleanup secrets and dangling images
+        if: always()
         run: |
+          shred -u .env 2>/dev/null || rm -f .env
           docker image prune -f

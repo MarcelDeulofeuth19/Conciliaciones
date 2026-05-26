@@ -15,8 +15,13 @@ from src.application.payment_reconciliation.engine import (
     PaymentReconciliationEngine, COLS_PHONE_TW1, COLS_TW2, COLS_PSE, COLS_EFECTY, COLS_92380,
 )
 from src.domain.payment_reconciliation.entities import KPIs, NoConciliadoItem
+from src.infrastructure.database import settings
 from src.infrastructure.payment_reconciliation.external_db import fetch_phone_tw1, fetch_tw20, ExternalDBError
-from src.infrastructure.payment_reconciliation.excel_loader import load_pse, load_efecty, load_92380
+from src.infrastructure.payment_reconciliation.excel_loader import (
+    load_pse, load_efecty, load_92380,
+    load_pagos_phone, load_pagos_twist1, load_pagos_tw2,
+)
+from src.infrastructure.payment_reconciliation.cache_internal import fetch_internas_from_cache
 from src.infrastructure.payment_reconciliation.excel_writer import build_workbook
 from src.infrastructure.payment_reconciliation.models import (
     PaymentReconciliationRunDBModel, PaymentReconciliationItemDBModel,
@@ -55,8 +60,12 @@ class RunPaymentReconciliationUseCase:
         pse_path: str,
         efecty_path: str,
         nine_path: str,
+        phone_path: Optional[str] = None,
+        tw1_path: Optional[str] = None,
+        tw2_path: Optional[str] = None,
         notify_email_to: Optional[List[str]] = None,
         input_hash: Optional[str] = None,
+        force_live_internas: bool = False,
     ) -> KPIs:
         run.status = "RUNNING"
         if input_hash and not run.input_hash:
@@ -72,33 +81,86 @@ class RunPaymentReconciliationUseCase:
 
         warnings: List[str] = []
         try:
-            # 1) Ingesta de bases internas (resiliente: si una BD falla, sigue con vacio)
+            # 1) Ingesta de bases internas:
+            #    Si vienen los 3 Excel internos (Etapa 1 — modo VBA), se usan tal cual
+            #    y NO se consultan MySQL/PostgresPDS. Caso contrario, fallback al
+            #    comportamiento original (MySQL alocreditprod + Postgres PDS).
             import pandas as _pd
-            try:
-                logger.info("Run %d: consultando MySQL alocreditprod...", run.id)
-                df_phone, df_tw1 = fetch_phone_tw1(run.fecha_inicio, run.fecha_fin)
-            except ExternalDBError as e:
-                logger.warning("Run %d: MySQL alocreditprod no disponible: %s", run.id, e)
-                warnings.append(f"PHONE+TWIST 1.0 vacios — MySQL alocreditprod no disponible: {e}")
-                df_phone = _pd.DataFrame()
-                df_tw1 = _pd.DataFrame()
-            except Exception as e:
-                logger.warning("Run %d: fallo MySQL alocreditprod: %s", run.id, e)
-                warnings.append(f"PHONE+TWIST 1.0 vacios — error al consultar MySQL: {type(e).__name__}: {str(e)[:200]}")
-                df_phone = _pd.DataFrame()
-                df_tw1 = _pd.DataFrame()
+            if phone_path and tw1_path and tw2_path:
+                logger.info("Run %d: ingesta internas desde Excel (modo VBA, sin consulta a BD externas)", run.id)
+                try:
+                    df_phone = load_pagos_phone(phone_path)
+                except Exception as e:
+                    logger.exception("Run %d: error leyendo Pagos phone Excel", run.id)
+                    warnings.append(f"Pagos phone vacio — error leyendo Excel: {type(e).__name__}: {str(e)[:200]}")
+                    df_phone = _pd.DataFrame()
+                try:
+                    df_tw1 = load_pagos_twist1(tw1_path)
+                except Exception as e:
+                    logger.exception("Run %d: error leyendo Pagos twist 1 Excel", run.id)
+                    warnings.append(f"Pagos twist 1 vacio — error leyendo Excel: {type(e).__name__}: {str(e)[:200]}")
+                    df_tw1 = _pd.DataFrame()
+                try:
+                    df_tw2 = load_pagos_tw2(tw2_path)
+                except Exception as e:
+                    logger.exception("Run %d: error leyendo Pagos TW2 Excel", run.id)
+                    warnings.append(f"Pagos TW2 vacio — error leyendo Excel: {type(e).__name__}: {str(e)[:200]}")
+                    df_tw2 = _pd.DataFrame()
+            else:
+                # 1.a) Intentar leer del cache local (poblado por el job de las 5am).
+                # Si el cache tiene cualquier dato en la ventana, lo usamos. Si esta vacio,
+                # caemos al fallback live (MySQL alocreditprod + PDS).
+                # Si el periodo incluye HOY (force_live_internas), saltamos el cache para
+                # garantizar datos frescos del dia (el snapshot del job es de las 5am).
+                if force_live_internas:
+                    logger.info("Run %d: force_live_internas=True (periodo incluye hoy) — bypass cache local de internas", run.id)
+                    df_phone = _pd.DataFrame(); df_tw1 = _pd.DataFrame(); df_tw2 = _pd.DataFrame()
+                    cache_completo = False
+                    warnings.append("Periodo incluye hoy: internas consultadas en vivo (bypass cache de las 5am).")
+                else:
+                    try:
+                        df_phone, df_tw1, df_tw2, cache_completo = fetch_internas_from_cache(
+                            run.fecha_inicio, run.fecha_fin,
+                        )
+                    except Exception as e:
+                        logger.exception("Run %d: error leyendo cache local de internas", run.id)
+                        df_phone = _pd.DataFrame(); df_tw1 = _pd.DataFrame(); df_tw2 = _pd.DataFrame()
+                        cache_completo = False
 
-            try:
-                logger.info("Run %d: consultando Postgres PDS...", run.id)
-                df_tw2 = fetch_tw20(run.fecha_inicio.date(), run.fecha_fin.date())
-            except ExternalDBError as e:
-                logger.warning("Run %d: Postgres PDS no disponible: %s", run.id, e)
-                warnings.append(f"TW 2.0 vacia — Postgres PDS no configurado o inaccesible: {e}")
-                df_tw2 = _pd.DataFrame()
-            except Exception as e:
-                logger.warning("Run %d: fallo Postgres PDS: %s", run.id, e)
-                warnings.append(f"TW 2.0 vacia — error al consultar Postgres PDS: {type(e).__name__}: {str(e)[:200]}")
-                df_tw2 = _pd.DataFrame()
+                if cache_completo:
+                    logger.info(
+                        "Run %d: internas servidas desde cache local (PHONE=%d, TW1=%d, TW2=%d) — sin consulta a BD externas",
+                        run.id, len(df_phone), len(df_tw1), len(df_tw2),
+                    )
+                    warnings.append(
+                        f"Internas servidas desde cache local (PHONE={len(df_phone)}, TWIST1={len(df_tw1)}, TW2={len(df_tw2)})."
+                    )
+                else:
+                    # Fallback live a MySQL/PDS si el cache esta vacio para la ventana
+                    logger.info("Run %d: cache vacio para la ventana, consultando BD externas...", run.id)
+                    try:
+                        df_phone, df_tw1 = fetch_phone_tw1(run.fecha_inicio, run.fecha_fin)
+                    except ExternalDBError as e:
+                        logger.warning("Run %d: MySQL alocreditprod no disponible: %s", run.id, e)
+                        warnings.append(f"PHONE+TWIST 1.0 vacios — MySQL alocreditprod no disponible: {e}")
+                        df_phone = _pd.DataFrame()
+                        df_tw1 = _pd.DataFrame()
+                    except Exception as e:
+                        logger.warning("Run %d: fallo MySQL alocreditprod: %s", run.id, e)
+                        warnings.append(f"PHONE+TWIST 1.0 vacios — error al consultar MySQL: {type(e).__name__}: {str(e)[:200]}")
+                        df_phone = _pd.DataFrame()
+                        df_tw1 = _pd.DataFrame()
+
+                    try:
+                        df_tw2 = fetch_tw20(run.fecha_inicio.date(), run.fecha_fin.date())
+                    except ExternalDBError as e:
+                        logger.warning("Run %d: Postgres PDS no disponible: %s", run.id, e)
+                        warnings.append(f"TW 2.0 vacia — Postgres PDS no configurado o inaccesible: {e}")
+                        df_tw2 = _pd.DataFrame()
+                    except Exception as e:
+                        logger.warning("Run %d: fallo Postgres PDS: %s", run.id, e)
+                        warnings.append(f"TW 2.0 vacia — error al consultar Postgres PDS: {type(e).__name__}: {str(e)[:200]}")
+                        df_tw2 = _pd.DataFrame()
 
             # 2) Ingesta de corresponsales (Excel) — estos son obligatorios
             df_pse = load_pse(pse_path)
@@ -240,8 +302,12 @@ def _build_hint(exc: Exception) -> str:
             "'docker-compose up -d --force-recreate backend'."
         )
     if "mysql" in msg and ("connection" in msg or "host" in msg or "refused" in msg):
+        mysql_endpoint = (
+            f"{settings.MYSQL_ALOCREDIT_HOST}:{settings.MYSQL_ALOCREDIT_PORT}"
+            if settings.MYSQL_ALOCREDIT_HOST else "MYSQL_ALOCREDIT_HOST (no configurado en .env)"
+        )
         return (
-            "Verifica acceso de red a MySQL alocreditprod (57.130.40.1:3306). "
+            f"Verifica acceso de red a MySQL alocreditprod ({mysql_endpoint}). "
             "El container Docker debe tener salida a internet o estar en la VPN correcta."
         )
     if name in ("FileNotFoundError", "PermissionError"):

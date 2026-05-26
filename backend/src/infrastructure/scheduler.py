@@ -1,8 +1,11 @@
 import datetime
+import os
+import time
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy.orm import Session
-from src.infrastructure.database import SessionLocal
+from src.infrastructure.database import SessionLocal, settings
 from src.infrastructure.models import MappingRuleDBModel, DataSourceDBModel
 from src.infrastructure.repository import PostgresResultRepository
 from src.infrastructure.parsers import JsonParser, XlsxParser, ApiParser
@@ -14,6 +17,85 @@ logger = logging.getLogger(__name__)
 
 # Instancia global del scheduler
 scheduler = AsyncIOScheduler()
+
+
+# ============================================================
+# Cleanup de uploads: borrar archivos en data/uploads/ con mtime > 24h.
+# Los Excel solo se necesitan durante la ejecucion del run; el output
+# (excel_bytes, kpis) se persiste en BD, asi que el archivo de input
+# se puede descartar a las 24h sin perdida de datos.
+# ============================================================
+UPLOAD_RETENTION_SECONDS = 24 * 60 * 60  # 24 horas
+
+
+def cleanup_old_uploads():
+    """Recorre settings.UPLOAD_DIR (recursivo) y borra archivos con mtime > 24h.
+    Idempotente y best-effort: errores individuales se loguean y no abortan el job."""
+    base = settings.UPLOAD_DIR
+    if not os.path.isdir(base):
+        logger.warning("cleanup_old_uploads: %s no existe, skip", base)
+        return
+    cutoff = time.time() - UPLOAD_RETENTION_SECONDS
+    removed = 0
+    kept = 0
+    for root, _dirs, files in os.walk(base):
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                if os.path.getmtime(path) < cutoff:
+                    os.remove(path)
+                    removed += 1
+                else:
+                    kept += 1
+            except OSError as e:
+                logger.warning("cleanup_old_uploads: no pude borrar %s: %s", path, e)
+    logger.info("cleanup_old_uploads: borrados=%d, mantenidos=%d (corte=24h en %s)", removed, kept, base)
+
+
+def register_upload_cleanup_job():
+    """Registra el job recurrente de limpieza de uploads en el scheduler global.
+    Corre cada hora. Llamar al startup ANTES de scheduler.start()."""
+    job_id = "upload_cleanup"
+    if scheduler.get_job(job_id):
+        scheduler.remove_job(job_id)
+    scheduler.add_job(
+        cleanup_old_uploads,
+        IntervalTrigger(hours=1),
+        id=job_id,
+        next_run_time=datetime.datetime.now() + datetime.timedelta(minutes=5),
+        misfire_grace_time=600,
+    )
+    logger.info("upload cleanup job registrado: cada 1h, corte=24h, dir=%s", settings.UPLOAD_DIR)
+
+
+# ============================================================
+# Cache diario de pagos internos: refresca PHONE / TWIST1 / TW2
+# en la BD local cada manana a las 05:00 America/Bogota.
+# ============================================================
+
+def _run_cache_refresh():
+    """Wrapper para llamar refresh_cache_default_window desde el scheduler."""
+    try:
+        from src.infrastructure.payment_reconciliation.cache_internal import refresh_cache_default_window
+        result = refresh_cache_default_window(triggered_by="scheduler")
+        logger.info("cache refresh diario: %s", result)
+    except Exception:
+        logger.exception("cache refresh diario fallo")
+
+
+def register_internal_payments_cache_job():
+    """Registra el job diario de refresh de cache de pagos internos.
+    Cron: 0 5 * * * America/Bogota."""
+    job_id = "internal_payments_cache_refresh"
+    if scheduler.get_job(job_id):
+        scheduler.remove_job(job_id)
+    scheduler.add_job(
+        _run_cache_refresh,
+        CronTrigger(hour=5, minute=0, timezone="America/Bogota"),
+        id=job_id,
+        misfire_grace_time=3600,  # 1h de gracia si el server estaba caido a las 5am
+    )
+    logger.info("internal_payments_cache_refresh job registrado: cron '0 5 * * *' tz=America/Bogota")
 
 def trigger_scheduled_conciliation(rule_id: int):
     """

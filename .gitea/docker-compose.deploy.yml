@@ -1,4 +1,6 @@
+# Override aplicado por CI/CD. Garantiza que prod NO use bind-mount ni --reload,
+# incluso si alguien deja docker-compose.override.yml en el runner.
 services:
   backend:
     volumes: []
-    command: uvicorn src.main:app --host 0.0.0.0 --port 8000
+    command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

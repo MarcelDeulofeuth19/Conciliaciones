@@ -553,11 +553,24 @@ class PaymentReconciliationEngine:
                 df["_fecha_d"], df[cols.key_cvf]
             ):
                 # 1) ¿PSE-CUS? (CUS de PSE coincide con CUS de la interna Y el valor coincide)
+                #    Comparación monetaria con Decimal a 2 decimales (precisión COP)
+                #    en lugar de tolerancia float arbitraria que generaba falsos matches.
                 pse_cus_rows = self._idx_pse_cus.get(str(cus).strip(), []) if cus else []
                 pse_cus_match_val = None
+                try:
+                    from decimal import Decimal, ROUND_HALF_UP
+                    val_q = Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                except Exception:
+                    val_q = None
                 for ri in pse_cus_rows:
-                    if abs(float(self.df_pse[COLS_PSE.valor].iloc[ri]) - float(val)) < 0.01:
-                        pse_cus_match_val = float(self.df_pse[COLS_PSE.valor].iloc[ri])
+                    pse_raw = self.df_pse[COLS_PSE.valor].iloc[ri]
+                    try:
+                        from decimal import Decimal, ROUND_HALF_UP
+                        pse_q = Decimal(str(pse_raw)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    except Exception:
+                        pse_q = None
+                    if val_q is not None and pse_q is not None and pse_q == val_q:
+                        pse_cus_match_val = float(pse_raw)
                         break
 
                 cnt_pse = len(self._idx_pse_kcvf.get(key_cvf, [])) if key_cvf else 0

@@ -22,13 +22,22 @@ MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 SKIP_PATHS = {"/health"}
 # Limite de tamaño del payload guardado
 MAX_PAYLOAD_BYTES = 4096
-# Campos sensibles a redactar en el payload
-SENSITIVE_KEYS = {"password", "current_password", "new_password", "refresh_token", "access_token", "token"}
+# Campos sensibles a redactar. Match por substring case-insensitive (cubre
+# 'password', 'Password', 'pwd', 'currentPassword', 'api_key', 'secret_token', etc.)
+SENSITIVE_KEY_PATTERNS = (
+    "password", "pwd", "secret", "token", "api_key", "apikey",
+    "authorization", "auth_header", "session",
+)
+
+
+def _is_sensitive(key: str) -> bool:
+    k = key.lower()
+    return any(pat in k for pat in SENSITIVE_KEY_PATTERNS)
 
 
 def _redact(obj):
     if isinstance(obj, dict):
-        return {k: ("***" if k.lower() in SENSITIVE_KEYS else _redact(v)) for k, v in obj.items()}
+        return {k: ("***" if _is_sensitive(k) else _redact(v)) for k, v in obj.items()}
     if isinstance(obj, list):
         return [_redact(x) for x in obj]
     return obj

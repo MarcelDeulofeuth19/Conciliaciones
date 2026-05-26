@@ -5,6 +5,12 @@ Endpoints REST de autenticacion, administracion de usuarios/roles y auditoria.
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
 from sqlalchemy.orm import Session
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+# Limiter compartido — se monta al app en main.py si querés exception handler
+# global; aquí lo aplicamos solo a endpoints sensibles vía decorador.
+limiter = Limiter(key_func=get_remote_address)
 
 from src.infrastructure.database import get_db
 from src.infrastructure.auth.models import UserDBModel, RoleDBModel, PermissionDBModel, AuditLogDBModel
@@ -80,6 +86,7 @@ def _err(e: AuthError) -> HTTPException:
 # Login / Refresh / Logout / Me
 # ============================================================
 @router.post("/login", response_model=TokenPair)
+@limiter.limit("10/minute")
 def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     uc = AuthenticateUserUseCase(UserRepository(db), RefreshTokenRepository(db))
     audit = AuditService(db)
@@ -108,6 +115,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/refresh", response_model=TokenPair)
+@limiter.limit("30/minute")
 def refresh_tokens(body: RefreshRequest, request: Request, db: Session = Depends(get_db)):
     uc = RefreshTokenUseCase(UserRepository(db), RefreshTokenRepository(db))
     audit = AuditService(db)
@@ -248,12 +256,20 @@ def admin_reset_password(
     u = repo.get_by_id(user_id)
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no existe")
+
+    # Hardening: solo un Admin puede resetear la password de otro Admin
+    # (un Analista con auth:users:write no puede tomar control del super-admin).
+    target_role = (u.role.name if u.role else "") or ""
+    actor_role = (actor.role.name if actor.role else "") or ""
+    if target_role == "Admin" and actor_role != "Admin":
+        raise HTTPException(status_code=403, detail="admin_can_only_be_reset_by_admin")
+
     u.hashed_password = hash_password(body.new_password)
     repo.update(u)
     RefreshTokenRepository(db).revoke_all_for_user(u.id)
     AuditService(db).log(
         AuditEvent.PASSWORD_RESET_BY_ADMIN, actor=actor, resource="user", resource_id=str(u.id),
-        payload={"target_email": u.email},
+        payload={"target_email": u.email, "target_role": target_role},
         ip=_client_ip(request), user_agent=request.headers.get("user-agent"),
     )
     return None

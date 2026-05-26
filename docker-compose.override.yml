@@ -1,0 +1,9 @@
+# Override LOCAL para desarrollo. docker compose lo aplica automáticamente
+# encima de docker-compose.yml cuando corres `docker compose up` SIN -f.
+# El CI/CD (deploy-pre / deploy-prod) pasa -f explícito y NO incluye este,
+# por lo que prod queda sin bind-mount ni --reload.
+services:
+  backend:
+    volumes:
+      - ./backend:/app
+    command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
